@@ -3,7 +3,7 @@ extends Node
 const LIMIT = 140.0
 const RING = 50.0
 const RUIN_LIMIT = 122.0
-const GOAL = 100_000_000
+const GOAL = 90_000_000
 const MAX_HP = 1000
 const SPEED = 22.0
 const JUMP_HEIGHT = 42.0

@@ -12,21 +12,24 @@ func _ready():
 		for sz in [-1,1]:
 			MeshFactory.box(self,Vector3(124,0.3,124),Vector3(sx*78,0,sz*78),curb)
 			MeshFactory.box(self,Vector3(116,0.35,116),Vector3(sx*78,0,sz*78),asphalt)
-			var lots = [Vector2(37,39),Vector2(104,39),Vector2(97,107)]
+			var lots = [Vector2(37,39),Vector2(104,39),Vector2(97,107),Vector2(37,107)]
 			if sz==1:
-				lots = [Vector2(37,111),Vector2(104,39),Vector2(104,105)]
-			for i in 3:
+				lots = [Vector2(37,111),Vector2(104,39),Vector2(104,105),Vector2(37,52)]
+			for i in lots.size():
 				var building = preload("res://scenes/buildings/destructible_building.tscn").instantiate()
 				var start_block = sx==1 and sz==-1
 				var starter = start_block and i==0
 				if starter or (i==1 and not start_block) or (i==2 and sx*sz<0):
 					building.profile = preload("res://data/buildings/shop.tres")
-				building.reinforced = not starter
+				if i==3:
+					building.profile = preload("res://data/buildings/market.tres")
+				building.reinforced = building.profile.pillars==6
 				if starter:
 					lots[0].y = 34
 				var x = lots[i].x*sx
 				var z = lots[i].y*sz
-				MeshFactory.box(self,Vector3(45,0.5,45),Vector3(x,0,z),curb)
+				var pad = building.profile.width+9
+				MeshFactory.box(self,Vector3(pad,0.5,pad),Vector3(x,0,z),curb)
 				place(building,x,z)
 			for point in [Vector2(52 if sz>0 else 77,6),Vector2(8,85)]:
 				var tank = preload("res://scenes/props/fuel_tanker.tscn").instantiate()
@@ -36,6 +39,10 @@ func _ready():
 				prop.kind = i%3
 				var offset = [4,14,12][prop.kind]
 				var a = [18,19,34,62,50,70,66,91,104,99,114,112,122,128,136][i]
+				# Park some street props on the cross street between the southern blocks.
+				if sz==1 and i in [6,8,10,12,14]:
+					place(prop,sx*(76+(i-6)*6),72)
+					continue
 				place(prop,sx*(a if i%2 else offset),sz*(offset if i%2 else a))
 	for axis in 2:
 		var along = Vector3.RIGHT if axis else Vector3.BACK

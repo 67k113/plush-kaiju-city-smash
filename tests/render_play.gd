@@ -25,11 +25,11 @@ func opening():
 		up.pressed = false
 		Input.parse_input_event(up)
 		await create_timer(0.32).timeout
-		if get_nodes_in_group("buildings").size()<12:
+		if get_nodes_in_group("buildings").size()<16:
 			break
 	var elapsed = (Time.get_ticks_msec()-start)/1000.0
 	print("TEST rendered first collapse ",elapsed,"s")
-	check(elapsed<=15 and get_nodes_in_group("buildings").size()<12,"rendered opening")
+	check(elapsed<=15 and get_nodes_in_group("buildings").size()<16,"rendered opening")
 	await create_timer(0.8).timeout
 	await capture("collapse")
 	for b in get_nodes_in_group("buildings"):
@@ -38,7 +38,7 @@ func opening():
 	await create_timer(1.2).timeout
 	await capture("cheer")
 	await create_timer(3.0).timeout
-	check(get_nodes_in_group("ruins").size()==12,"rendered cleanup")
+	check(get_nodes_in_group("ruins").size()==16,"rendered cleanup")
 	await capture("settled")
 	check(game.state==game.State.STAGE_CLEARED and game.get_node("HUD/Result").visible,"rendered victory")
 	for i in 3:
@@ -63,7 +63,7 @@ func opening():
 	player.position = Vector3(37,0.1,3)
 	game.get_node("Rig").rotation.y = 0.32
 	var d = game.get_node("Security")
-	game.get_node("Score").add(80000000)
+	game.get_node("Score").add(72000000)
 	d.spawn(1,Vector3(12,0,8))
 	d.spawn(2,Vector3(150,0,0))
 	await create_timer(0.65).timeout

@@ -166,14 +166,16 @@ func update_targets(player):
 	marker.hide()
 	if player.finished:
 		return
-	var closest = 52.0
+	var closest = 46.0
 	var target = null
 	for b in get_tree().get_nodes_in_group("buildings"):
 		var d = (b.position-player.position).slide(Vector3.UP).length()
 		if d<closest:
 			closest = d
 			target = b
-	if target and target.state!=target.State.INTACT:
+	if target and target.lightweight() and not blind:
+		target_info.text = "易拆楼    一击即倒"
+	elif target and target.state!=target.State.INTACT:
 		if target.protected_floors():
 			var remaining = target.floor_hp.reduce(func(a,b): return a+b)
 			var sections = 4-target.floor_hp.count(0)

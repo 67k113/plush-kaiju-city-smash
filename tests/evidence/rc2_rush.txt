@@ -1,0 +1,32 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.312 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4050 Laptop GPU
+
+TEST rush time 00:00 HP 1000 USD 0
+TEST round 0.0s star 0 HP 1000
+TEST collapse 0.188 (37.0, 0.0, -34.0) USD 3200000
+TEST collapse 2.321 (37.0, 0.0, 52.0) USD 5700000
+TEST collapse 4.46 (104.0, 0.0, 39.0) USD 9000000
+TEST rush time 00:15 HP 1000 USD 14755000
+TEST rush time 00:31 HP 1000 USD 16925000
+TEST round 36.6s star 1 HP 1000
+TEST collapse 40.467 (104.0, 0.0, 105.0) USD 24210000
+TEST rush time 00:47 HP 983 USD 26895000
+TEST rush time 01:02 HP 960 USD 30380000
+TEST collapse 74.366 (37.0, 0.0, 111.0) USD 38750000
+TEST rush time 01:18 HP 938 USD 38750000
+TEST rush time 01:34 HP 935 USD 44380000
+TEST round 93.6s star 2 HP 928
+TEST rush time 01:50 HP 918 USD 47865000
+TEST collapse 113.183 (-37.0, 0.0, 111.0) USD 55150000
+TEST collapse 113.499 (-104.0, 0.0, 105.0) USD 59150000
+TEST collapse 119.149 (-37.0, 0.0, 52.0) USD 60350000
+TEST collapse 121.401 (-104.0, 0.0, 39.0) USD 65450000
+TEST collapse 124.033 (-104.0, 0.0, -39.0) USD 68900000
+TEST round 118.3s star 3 HP 910
+TEST rush time 02:05 HP 901 USD 72510000
+TEST rush time 02:21 HP 399 USD 78940000
+TEST rush time 02:37 HP 67 USD 84080000
+TEST collapse 159.881 (-97.0, 0.0, -107.0) USD 90280000
+TEST wall 159.898s round 152.0s USD 90880000 HP 54 peak 8 used_escape true
+TEST timings rush first_ms 189 stars_ms [38347, 97968, 124036] finish_ms 159885
+PASS 5 checks

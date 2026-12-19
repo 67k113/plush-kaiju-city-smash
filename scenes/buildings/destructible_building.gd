@@ -104,8 +104,14 @@ func shatter():
 		shell.hide()
 		award(profile.total_usd*15/100)
 
+func lightweight():
+	return profile.pillars==4 and not reinforced
+
 func punch(point: Vector3, damage: int, direction: Vector3):
 	if state >= State.COLLAPSING:
+		return
+	if lightweight() and damage>=DemoConfig.PUNCH[0]:
+		collapse(direction)
 		return
 	if state == State.INTACT:
 		shatter()
@@ -160,6 +166,8 @@ func hit_pillar(index, damage, direction):
 			collapse(direction)
 
 func collapse(direction):
+	if state>=State.COLLAPSING:
+		return
 	state = State.COLLAPSING
 	award(profile.total_usd-scored_usd)
 	fall = direction.slide(Vector3.UP).normalized()
@@ -209,6 +217,6 @@ func _physics_process(delta):
 		for i in 6:
 			var slab = MeshFactory.box(mound,Vector3(profile.width*0.74,2.5,profile.width*0.63),Vector3.UP*(1+i),Color("566679").lightened(i*0.055))
 			slab.rotation = Vector3(0.06*i,i*1.7,-0.12)
-		if profile.pillars==4:
+		if profile==preload("res://data/buildings/shop.tres"):
 			EventBus.shop_ruined.emit(mound.global_position)
 		queue_free()

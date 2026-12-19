@@ -18,7 +18,8 @@ func targets():
 	query.collide_with_areas = true
 	return get_world_3d().direct_space_state.intersect_shape(query,512)
 
-func blast(damage: int):
+func blast(damage: int, ignite_tankers := false):
+	var radius: float = get_child(0).shape.radius
 	var touched := {}
 	for hit in targets():
 		var part = hit.collider
@@ -26,13 +27,25 @@ func blast(damage: int):
 		if b.is_in_group("buildings"):
 			if touched.has(b):
 				continue
+			var support = part in b.pillars and global_position.distance_to(part.global_position)<=radius
+			if b.lightweight():
+				# A facade overlap alone must not destroy a building across the street.
+				if not support or (b.global_position-global_position).slide(Vector3.UP).length()>radius:
+					continue
+				if damage>=b.profile.hp:
+					touched[b] = true
+					b.collapse(b.global_position-global_position)
+					continue
 			b.shatter()
 			if b.protected_floors():
 				touched[b] = true
 				b.absorb(damage)
 				continue
-			if part in b.pillars and global_position.distance_to(part.global_position)<=get_child(0).shape.radius:
+			if support:
 				b.hit_pillar(b.pillars.find(part),damage,b.global_position-global_position)
+		elif ignite_tankers and part.is_in_group("tankers"):
+			if global_position.distance_to(part.global_position)<=radius and part.can_ignite():
+				part.detonate()
 		elif part.is_in_group("street"):
 			part.crush()
 		elif part.is_in_group("security") and not touched.has(part):

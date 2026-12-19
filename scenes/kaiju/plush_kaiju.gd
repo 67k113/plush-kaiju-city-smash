@@ -98,7 +98,7 @@ func _input(event):
 			buffer.push(action)
 	if event.is_action_released("attack_primary"):
 		repeating = false
-		if held:
+		if held and (aiming or buffer.pending.has("attack_primary")):
 			release_pending = true
 
 func nearest_tanker():
@@ -111,9 +111,35 @@ func nearest_tanker():
 			nearest = tank
 	return nearest
 
+# Keep deep penetration recovery horizontal, even during stun or rope travel.
+func resolve_floor_overlap():
+	var radius: float = $Capsule.shape.radius
+	for b in get_tree().get_nodes_in_group("buildings"):
+		var half_width: float = b.profile.width*0.5
+		var local = Vector2(position.x-b.position.x,position.z-b.position.z)
+		if maxf(absf(local.x),absf(local.y))>half_width+radius:
+			continue
+		var edge = local.clampf(-half_width,half_width)
+		var offset = local-edge
+		if offset.length_squared()>=radius*radius or b.floor_hp[0]<=0:
+			continue
+		var roof = 12.0+(b.profile.height-12.0)*(4-b.floor_hp.count(0))/4
+		var gap = maxf(0,position.y+radius-roof)
+		var reach = sqrt(maxf(0,radius*radius-gap*gap))
+		if offset.length()+0.001>=reach:
+			continue
+		if offset.is_zero_approx():
+			var axis = local.abs().max_axis_index()
+			edge[axis] = half_width if local[axis]>=0 else -half_width
+			offset[axis] = signf(edge[axis])
+		var corrected = edge+offset.normalized()*(reach+0.01)
+		position.x = b.position.x+corrected.x
+		position.z = b.position.z+corrected.y
+
 func _physics_process(delta):
 	if finished:
 		return
+	resolve_floor_overlap()
 	wet = maxf(0,wet-delta)
 	shield = maxf(0,shield-delta)
 	stun = maxf(0,stun-delta)
@@ -154,6 +180,7 @@ func _physics_process(delta):
 		if grab_pending and not held:
 			held = nearest_tanker()
 			if held:
+				clear_actions()
 				held.grab($Hands)
 				rig.centering = true
 		grab_pending = false
@@ -178,7 +205,7 @@ func _physics_process(delta):
 					strike(false)
 			"attack_heavy":
 				if not held:
-					if is_on_floor():
+					if is_on_floor() or (position.y<=0.11 and velocity.y<=0):
 						strike(true)
 					else:
 						diving = true

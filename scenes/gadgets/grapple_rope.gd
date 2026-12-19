@@ -10,6 +10,7 @@ var start: Vector3
 var endpoint: Vector3
 var anchor: Vector3
 var duration: float
+var timeout: float
 var cable: MeshInstance3D
 @onready var player = get_parent()
 
@@ -20,8 +21,10 @@ func _ready():
 
 func select_anchor(forward):
 	var best = null
+	var nearest = INF
+	var buildings = get_tree().get_nodes_in_group("buildings")
 	var alignment = cos(deg_to_rad(CFG.angle))
-	for b in get_tree().get_nodes_in_group("buildings"):
+	for b in buildings:
 		var mark = b.get_node("RoofAnchor")
 		var offset = mark.global_position-player.global_position
 		if mark.global_position.y<CFG.min_y:
@@ -29,8 +32,24 @@ func select_anchor(forward):
 		offset.y = 0
 		var dot = offset.normalized().dot(forward)
 		if offset.length()>=CFG.near and offset.length()<=CFG.far and dot>=alignment:
+			if offset.length()>=nearest:
+				continue
+			# Reject roofs hidden behind a block along the full capsule path.
+			var blocked = false
+			var origin = player.global_position+Vector3.UP*16
+			var end = origin+offset
+			for other in buildings:
+				if other==b:
+					continue
+				var w = other.profile.width+2*player.get_node("Capsule").shape.radius
+				var bounds = AABB(other.global_position-Vector3(w/2,0,w/2),Vector3(w,other.profile.height,w))
+				if bounds.intersects_segment(origin,end)!=null:
+					blocked = true
+					break
+			if blocked:
+				continue
 			best = mark
-			alignment = dot
+			nearest = offset.length()
 	return best
 
 func fire(forward):
@@ -58,8 +77,9 @@ func fire(forward):
 	else:
 		anchor = mark.global_position
 		endpoint = anchor*Vector3(1,0,1)
-		duration = start.distance_to(endpoint)/CFG.speed
+		duration = (endpoint-start).slide(Vector3.UP).length()/CFG.speed
 		cable.show()
+	timeout = maxf(CFG.timeout,duration*1.15)
 	return true
 
 func finish():
@@ -83,7 +103,7 @@ func tick(delta):
 	query.collision_mask = 4|8|32
 	var space = player.get_world_3d().direct_space_state
 	for i in 3:
-		elapsed = minf(CFG.timeout,elapsed+delta/3)
+		elapsed = minf(timeout,elapsed+delta/3)
 		var t = minf(1,elapsed/duration)
 		var next = start.lerp(endpoint,t)
 		if not sliding:
@@ -107,7 +127,7 @@ func tick(delta):
 			finish()
 			return
 		player.move_and_collide(query.motion)
-		if elapsed>=CFG.timeout or t>=1 or (not sliding and player.position.distance_to(endpoint)<CFG.tolerance):
+		if elapsed>=timeout or t>=1 or (not sliding and player.position.distance_to(endpoint)<CFG.tolerance):
 			finish()
 			return
 	if not sliding:

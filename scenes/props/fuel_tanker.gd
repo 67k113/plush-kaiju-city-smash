@@ -6,6 +6,7 @@ var explosion := Impact.new(DemoConfig.TANK.radius)
 var sweep := ShapeCast3D.new()
 var visual := Node3D.new()
 var arena: Node3D
+var safe_drop := false
 
 func _ready():
 	add_to_group("tankers")
@@ -39,17 +40,23 @@ func grab(socket):
 
 func release(origin, direction, shoot):
 	reparent(arena)
-	global_position = Vector3(origin.x,0.1,origin.z)
+	safe_drop = not shoot
+	if safe_drop:
+		global_position = Vector3(origin.x,0.1,origin.z)
 	look_at(global_position+direction)
 	collision_layer = 16
 	collision_mask = 4|32
 	mode = Mode.MOVING if shoot else Mode.PARKED
-	velocity = direction*76 if shoot else Vector3.ZERO
+	velocity = direction*76+Vector3.DOWN*24 if shoot else Vector3.ZERO
 
 func _physics_process(delta):
 	if mode != Mode.MOVING:
 		return
-	visual.rotation.x -= delta*10
+	if position.y>0.101:
+		velocity.y = maxf(velocity.y-60*delta,(0.1-position.y)/delta)
+	else:
+		velocity.y = 0
+		visual.rotation.x -= delta*10
 	sweep.target_position = basis.inverse()*velocity*delta
 	sweep.force_shapecast_update()
 	if sweep.is_colliding():
@@ -58,16 +65,28 @@ func _physics_process(delta):
 		return
 	else:
 		position += velocity*delta
+	if position.y<0.101:
+		position.y = 0.1
+		velocity.y = 0
 	if maxf(abs(position.x),abs(position.z))>139:
+		position.x = clampf(position.x,-139,139)
+		position.z = clampf(position.z,-139,139)
+		if position.y>0.101:
+			velocity.x = 0
+			velocity.z = 0
+			return
 		mode = Mode.PARKED
 		visual.rotation.x = 0
+
+func can_ignite():
+	return not safe_drop and mode in [Mode.PARKED, Mode.MOVING]
 
 func detonate():
 	if mode == Mode.SPENT:
 		return
 	mode = Mode.SPENT
 	EventBus.damage_scored.emit(DemoConfig.TANK.usd)
-	explosion.blast(DemoConfig.TANK.damage)
+	explosion.blast(DemoConfig.TANK.damage,true)
 	HitFeedback.hitstop(0.08,0.65)
 	var ball = MeshFactory.box(arena,Vector3.ONE,global_position+Vector3.UP*6,Color("ff8126"),true)
 	var tween = ball.create_tween()
