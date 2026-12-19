@@ -17,16 +17,18 @@ func _ready():
 	hp = [DemoConfig.WATER.hp,DemoConfig.HARPOON.hp,DemoConfig.MISSILE.hp][kind]
 	motion_mode = MOTION_MODE_FLOATING
 	MeshFactory.solid(self,Vector3(5,5,9),Vector3.UP*2.7)
-	MeshFactory.box(self,Vector3(5,3,9),Vector3.UP*2,Color("152542"))
-	MeshFactory.box(self,Vector3(4.9,2,4),Vector3(0,4,-2),Color("394e73"))
-	for s in [-1,1]:
-		var light = MeshFactory.box(self,Vector3(2,1,1),Vector3(s,5.5,-2),Color.RED if s==1 else Color.DODGER_BLUE)
-		light.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		for z in [-3,3]:
-			MeshFactory.box(self,Vector3(1.4,2.4,2.4),Vector3(2.4*s,1.2,z),Color("141622"),true)
 	var tint = [Color.CYAN,Color.ORANGE_RED,Color.LIME_GREEN][kind]
-	var gun = MeshFactory.box(self,Vector3(2,2,7 if kind==2 else 4),Vector3(0,5.5,2),tint)
-	gun.rotation.x = 0.85 if kind==2 else 0.35
+	var id = ["water_cannon_truck","harpoon_winch_truck","sam_missile_truck"][kind]
+	if not MeshFactory.asset(self,"vehicles/"+id):
+		MeshFactory.box(self,Vector3(5,3,9),Vector3.UP*2,Color("152542"))
+		MeshFactory.box(self,Vector3(4.9,2,4),Vector3(0,4,-2),Color("394e73"))
+		for s in [-1,1]:
+			var light = MeshFactory.box(self,Vector3(2,1,1),Vector3(s,5.5,-2),Color.RED if s==1 else Color.DODGER_BLUE)
+			light.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			for z in [-3,3]:
+				MeshFactory.box(self,Vector3(1.4,2.4,2.4),Vector3(2.4*s,1.2,z),Color("141622"),true)
+		var gun = MeshFactory.box(self,Vector3(2,2,7 if kind==2 else 4),Vector3(0,5.5,2),tint)
+		gun.rotation.x = 0.85 if kind==2 else 0.35
 	beam = MeshFactory.box(self,Vector3.ONE,Vector3.ZERO,tint)
 	beam.top_level = true
 	beam.hide()

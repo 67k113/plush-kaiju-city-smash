@@ -19,6 +19,8 @@ var hp: float = 1000.0:
 	set(value):
 		hp = clampf(value,0,DemoConfig.MAX_HP)
 		dirt_scorch_amount = clampf(1.0-hp/DemoConfig.MAX_HP,0,0.85)
+		if fleece:
+			fleece.albedo_color = fleece_color.darkened(dirt_scorch_amount*0.76)
 		if is_node_ready():
 			for mesh in pivot.get_children():
 				if mesh is MeshInstance3D and mesh.has_meta("clean"):
@@ -40,6 +42,9 @@ var combo := 0
 var chain_time := 0.0
 var stride := 0.0
 var squash := 0.0
+var animator: AnimationPlayer
+var fleece: StandardMaterial3D
+var fleece_color: Color
 var arms := []
 var legs := []
 var last_punch := -1
@@ -60,7 +65,24 @@ func _ready():
 	guide.hide()
 	fist.position = Vector3(0,17,-19)
 	feet.position.y = 2
-	MeshFactory.model(pivot,"res://assets/models/kaiju/plush_platypus_kaiju.glb",build_plush)
+	var actor = MeshFactory.model(pivot,"res://assets/models/kaiju/plush_platypus_kaiju.glb",build_plush)
+
+	if actor!=pivot:
+		animator = actor.find_children("*","AnimationPlayer",true,false)[0]
+		for clip in ["Walk","Idle","Cheer","Swing"]:
+			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		for mesh in actor.find_children("*","MeshInstance3D",true,false):
+			for i in mesh.mesh.get_surface_count():
+				var mat = mesh.get_active_material(i)
+				if mat and mat.resource_name=="Plush":
+					fleece = mat.duplicate()
+					fleece_color = fleece.albedo_color
+					mesh.set_surface_override_material(i,fleece)
+		play_pose("Idle")
+
+func play_pose(clip):
+	if animator and animator.assigned_animation!=clip:
+		animator.play(clip,0.085)
 
 func oval(size,pos,tint):
 	var mesh = MeshFactory.box(pivot,size,pos,tint,true)
@@ -216,6 +238,7 @@ func _physics_process(delta):
 						diving = true
 						velocity.y = -105
 	if aiming and release_pending:
+		play_pose("Throw")
 		held.release(global_position,-basis.z,true)
 		held = null
 		clear_actions()
@@ -247,6 +270,7 @@ func _physics_process(delta):
 
 func strike(sweep):
 	var n = 2 if sweep else combo
+	play_pose("Punch%d"%(n+1))
 	last_punch = n
 	cooldown = DemoConfig.SWEEP_RECOVERY if sweep else DemoConfig.PUNCH_RECOVERY[n]
 	chain_time = cooldown+0.65
@@ -273,6 +297,16 @@ func animate(delta,motion):
 	pivot.rotation.x = lerpf(pivot.rotation.x,-0.7 if diving else 0.0,1-exp(-delta*15))
 	pivot.position.y = 9 if diving else abs(sin(stride))*motion
 	pivot.rotation.z = cos(stride)*motion*0.05
+	if animator:
+		if rope.active:
+			play_pose("Swing")
+		elif diving:
+			play_pose("Belly")
+		elif held:
+			play_pose("Grab")
+		elif not animator.is_playing() or animator.assigned_animation not in ["Punch1","Punch2","Punch3","Throw"]:
+			play_pose("Walk" if motion>0.05 else "Idle")
+		return
 	for i in arms.size():
 		var swing = sin(stride+i*PI)*motion
 		legs[i].position.z = -3+swing*5

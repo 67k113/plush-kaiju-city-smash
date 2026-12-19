@@ -142,13 +142,16 @@ func resolve():
 	var visual = p.get_node("VisualPivot")
 	visual.position = Vector3.ZERO
 	visual.rotation = Vector3.ZERO
+	p.play_pose("Cheer" if won else "Sit")
 	if won:
 		p.hp = maxf(1,p.hp)
 		var t = p.create_tween().set_loops(5)
 		t.tween_property(visual,"position:y",9.0,0.25).set_trans(Tween.TRANS_SINE)
-		t.parallel().tween_property(p.tail,"rotation:y",0.55,0.25)
+		if p.tail:
+			t.parallel().tween_property(p.tail,"rotation:y",0.55,0.25)
 		t.tween_property(visual,"position:y",0.0,0.25).set_trans(Tween.TRANS_SINE)
-		t.parallel().tween_property(p.tail,"rotation:y",-0.55,0.25)
+		if p.tail:
+			t.parallel().tween_property(p.tail,"rotation:y",-0.55,0.25)
 		for arm in p.arms:
 			arm.position.y = 43
 			arm.rotation.z = -signf(arm.position.x)*0.8

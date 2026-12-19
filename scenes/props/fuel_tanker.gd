@@ -22,6 +22,8 @@ func _ready():
 	add_child(sweep)
 	add_child(explosion)
 	add_child(visual)
+	if MeshFactory.asset(visual,"vehicles/fuel_tanker"):
+		return
 	MeshFactory.box(visual,Vector3(4,1,13),Vector3.UP*1.4,Color("233342"))
 	MeshFactory.box(visual,Vector3(4,4,3),Vector3(0,3,-5),Color("e43718"))
 	MeshFactory.box(visual,Vector3(4.1,1,3.1),Vector3(0,4,-5),Color("234760"))

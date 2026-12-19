@@ -20,7 +20,7 @@ func _ready():
 	label.font_size = 80
 	label.pixel_size = 0.065
 	label.modulate = Color("ffcf47")
-	label.position.y = 17
+	label.position.y = 24
 	add_child(label)
 	body_entered.connect(collect)
 

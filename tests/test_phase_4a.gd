@@ -66,6 +66,20 @@ func iron():
 	game.free()
 	return true
 
+# Read real audio frames, independent of physics catch-up after a large scene load.
+func capture_peak(capture):
+	var limit = Time.get_ticks_msec()+1300
+	var peak = 0.0
+	var frames = 0
+	while Time.get_ticks_msec()<limit and frames<AudioServer.get_mix_rate()*0.55:
+		await process_frame
+		var samples = capture.get_buffer(capture.get_frames_available())
+		for sample in samples:
+			peak = maxf(peak,maxf(absf(sample.x),absf(sample.y)))
+		frames += samples.size()
+	check(frames>=AudioServer.get_mix_rate()*0.55,"mixer delivered sample window")
+	return peak
+
 func pools():
 	var game = load("res://scenes/main/game_root.tscn").instantiate()
 	root.add_child(game)
@@ -83,6 +97,8 @@ func pools():
 	var capture = AudioEffectCapture.new()
 	capture.buffer_length = 1.0
 	AudioServer.add_bus_effect(0,capture)
+	await create_timer(0.12,true,false,true).timeout
+	capture.clear_buffer()
 	for kind in ["glass","rumble","siren"]:
 		check(sound.cue(kind) and not sound.cue(kind),"immediate cooldown "+kind)
 		var cap = 3 if kind=="glass" else 2
@@ -93,10 +109,7 @@ func pools():
 		check(not sound.cue(kind) and sound.pools[kind].size()==cap,"voice cap "+kind)
 		var voice = sound.pools[kind][0]
 		check(voice.playing and voice.bus==&"Master" and voice.stream.get_length()>0.4,"routed WAV "+kind)
-	await create_timer(0.18).timeout
-	var peak = 0.0
-	for sample in capture.get_buffer(capture.get_frames_available()):
-		peak = maxf(peak,sample.abs().x)
+	var peak = await capture_peak(capture)
 	print("TEST simultaneous audio peak ",peak)
 	check(peak>0.001 and peak<0.995,"audible mix with headroom")
 	sound.reset()
@@ -106,10 +119,7 @@ func pools():
 	towers[0].collapse(Vector3.LEFT)
 	towers[1].collapse(Vector3.RIGHT)
 	get_first_node_in_group("tankers").detonate()
-	await create_timer(0.55,true,false,true).timeout
-	var burst_peak = 0.0
-	for sample in capture.get_buffer(capture.get_frames_available()):
-		burst_peak = maxf(burst_peak,maxf(absf(sample.x),absf(sample.y)))
+	var burst_peak = await capture_peak(capture)
 	print("TEST PV-08 two towers and tanker peak ",burst_peak)
 	check(burst_peak>0.001 and burst_peak<0.995,"PV-08 concurrent collapse and explosion")
 	AudioServer.remove_bus_effect(0,0)

@@ -6,7 +6,12 @@ var remaining := 0.0
 var pulses := 0
 @onready var player = get_parent()
 
-static func model(parent):
+static func model(parent,spinning=false):
+	var asset = MeshFactory.asset(parent,"gadgets/wrecking_ball")
+	if asset:
+		asset.position.y = -4.5
+		asset.get_node("Chain").visible = not spinning
+		return
 	var ball = MeshFactory.box(parent,Vector3.ONE*9,Vector3.ZERO,Color("273245"),true)
 	ball.material_override.metallic = 0.8
 	for i in 2:
@@ -24,7 +29,7 @@ func _ready():
 	var head = Node3D.new()
 	add_child(head)
 	head.position = Vector3(CFG.radius,6,0)
-	model(head)
+	model(head,true)
 	add_trail()
 	for i in 12:
 		var link = MeshInstance3D.new()

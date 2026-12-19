@@ -11,11 +11,16 @@ var endpoint: Vector3
 var anchor: Vector3
 var duration: float
 var timeout: float
+var hook: Node3D
 var cable: MeshInstance3D
 @onready var player = get_parent()
 
 func _ready():
 	cable = MeshFactory.box(self,Vector3.ONE,Vector3.ZERO,Color.GOLD)
+	hook = MeshFactory.asset(self,"gadgets/grapple_claw")
+	if hook:
+		hook.top_level = true
+		hook.hide()
 	cable.top_level = true
 	cable.hide()
 
@@ -79,12 +84,17 @@ func fire(forward):
 		endpoint = anchor*Vector3(1,0,1)
 		duration = (endpoint-start).slide(Vector3.UP).length()/CFG.speed
 		cable.show()
+		if hook:
+			hook.global_position = anchor-Vector3.UP*4
+			hook.show()
 	timeout = maxf(CFG.timeout,duration*1.15)
 	return true
 
 func finish():
 	active = false
 	cable.hide()
+	if hook:
+		hook.hide()
 	player.velocity = Vector3.DOWN*45
 
 func tick(delta):

@@ -43,11 +43,16 @@ func _ready():
 	add_child(shell)
 	var steel := Color("344557")
 	var trim := Color("d8e2e5")
+	var id = {35:"glass_tower_35f",12:"brick_shop_12f",5:"market_5f"}.get(profile.stories,"")
+	var model = MeshFactory.asset(self,"buildings/"+id)
 	var r = w * 0.39
 	for i in profile.pillars:
 		var x = lerpf(-r,r,float(i/2)/(profile.pillars/2-1))
 		var p = body("Pillar_%02d"%(i+1),Vector3(3,12,3),Vector3(x,6,r if i%2 else -r))
-		MeshFactory.box(p,Vector3(3,12,3),Vector3.ZERO,Color("ffab37"))
+		if model:
+			model.get_node("Pillar_%02d"%(i+1)).reparent(p)
+		else:
+			MeshFactory.box(p,Vector3(3,12,3),Vector3.ZERO,Color("ffab37"))
 		pillars.append(p)
 		hp.append(profile.hp)
 	# A rolling tanker strikes the facade even between two supports.
@@ -59,20 +64,26 @@ func _ready():
 	var segment = (h-12)/4
 	for i in 4:
 		var f = body("FloorChunk_%d"%i,Vector3(w,segment,w),Vector3(0,12+segment*(i+0.5),0))
-		MeshFactory.box(f,Vector3(w-3,segment-1,w-3),Vector3.ZERO,steel)
-		MeshFactory.box(f,Vector3(w,1,w),Vector3.UP*(segment-1)/2,trim)
+		if model:
+			model.get_node("FloorChunk_%d"%i).reparent(f)
+		else:
+			MeshFactory.box(f,Vector3(w-3,segment-1,w-3),Vector3.ZERO,steel)
+			MeshFactory.box(f,Vector3(w,1,w),Vector3.UP*(segment-1)/2,trim)
 		floors.append(f)
 		if reinforced:
 			var band = MeshFactory.box(f,Vector3(w+0.8,2.0,w+0.8),Vector3.DOWN*(segment-2)/2,Color("ffa63b"))
 			bands.append(band)
-	MeshFactory.box(shell,Vector3(w+0.2,h-12,w+0.2),Vector3.UP*(h+12)/2,profile.facade)
-	for i in profile.stories:
-		var tint = trim if i%5==0 else steel
-		MeshFactory.box(shell,Vector3(w+0.5,0.55,w+0.5),Vector3.UP*(12+i*(h-12)/profile.stories),tint)
-	for k in [-1,1]:
-		for j in [-1,1]:
-			MeshFactory.box(shell,Vector3(1,h-12,1),Vector3(k*w/2,(h+12)/2,j*w/2),trim)
-	MeshFactory.box(shell,Vector3(w*0.5,3,w*0.6),Vector3.UP*(h+1.5),steel)
+	if model:
+		model.get_node("CurtainGlass").reparent(shell)
+	else:
+		MeshFactory.box(shell,Vector3(w+0.2,h-12,w+0.2),Vector3.UP*(h+12)/2,profile.facade)
+		for i in profile.stories:
+			var tint = trim if i%5==0 else steel
+			MeshFactory.box(shell,Vector3(w+0.5,0.55,w+0.5),Vector3.UP*(12+i*(h-12)/profile.stories),tint)
+		for k in [-1,1]:
+			for j in [-1,1]:
+				MeshFactory.box(shell,Vector3(1,h-12,1),Vector3(k*w/2,(h+12)/2,j*w/2),trim)
+		MeshFactory.box(shell,Vector3(w*0.5,3,w*0.6),Vector3.UP*(h+1.5),steel)
 	for i in 12:
 		var chunk := RigidBody3D.new()
 		chunk.freeze = true
@@ -84,8 +95,14 @@ func _ready():
 		add_child(chunk)
 		var size = Vector3(w-1,h/12-0.3,w-1)
 		MeshFactory.solid(chunk,size,Vector3.ZERO)
-		MeshFactory.box(chunk,size,Vector3.ZERO,profile.facade.darkened(0.32))
-		MeshFactory.box(chunk,Vector3(w,0.6,w),Vector3.UP*size.y*0.4,trim)
+		if model:
+			var piece = floors[i/3].find_child("Fracture_%02d"%i,true,false).duplicate()
+			chunk.add_child(piece)
+			piece.position = Vector3.ZERO
+			piece.scale.y = size.y/((h-12)/12)
+		else:
+			MeshFactory.box(chunk,size,Vector3.ZERO,profile.facade.darkened(0.32))
+			MeshFactory.box(chunk,Vector3(w,0.6,w),Vector3.UP*size.y*0.4,trim)
 		chunks.append(chunk)
 	envelope.collision_layer = 0
 	envelope.collision_mask = 4
@@ -135,7 +152,9 @@ func absorb(damage):
 		if reinforced:
 			var ratio = float(floor_hp[i])/floor_strength
 			bands[i].material_override.albedo_color = Color("ed462c").lerp(Color("ffa63b"),ratio)
-			floors[i].get_child(1).material_override.albedo_color = Color("a95239").lerp(Color("344557"),ratio)
+			var section = floors[i].get_child(1)
+			if section is MeshInstance3D:
+				section.material_override.albedo_color = Color("a95239").lerp(Color("344557"),ratio)
 		if floor_hp[i]==0:
 			state = State.FLOORS_DAMAGED
 			floors[i].hide()
@@ -220,9 +239,13 @@ func _physics_process(delta):
 		var limit = DemoConfig.RUIN_LIMIT
 		mound.global_position = global_position.clamp(Vector3(-limit,0,-limit),Vector3(limit,0,limit))
 		MeshFactory.solid(mound,Vector3(profile.width,3,profile.width),Vector3.UP*1.5)
-		for i in 6:
-			var slab = MeshFactory.box(mound,Vector3(profile.width*0.74,2.5,profile.width*0.63),Vector3.UP*(1+i),Color("566679").lightened(i*0.055))
-			slab.rotation = Vector3(0.06*i,i*1.7,-0.12)
+		var rubble = MeshFactory.asset(mound,"buildings/ruin_mound")
+		if rubble:
+			rubble.scale = Vector3.ONE*profile.width/30
+		else:
+			for i in 6:
+				var slab = MeshFactory.box(mound,Vector3(profile.width*0.74,2.5,profile.width*0.63),Vector3.UP*(1+i),Color("566679").lightened(i*0.055))
+				slab.rotation = Vector3(0.06*i,i*1.7,-0.12)
 		if profile==preload("res://data/buildings/shop.tres"):
 			EventBus.shop_ruined.emit(mound.global_position)
 		queue_free()

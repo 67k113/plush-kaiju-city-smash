@@ -19,12 +19,12 @@ $setting = 'network/tls/editor_tls_certificates = "' + $pem.Replace('\','/') + '
 $override = Join-Path $project 'override.cfg'
 $temporary = $false
 try {
-$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a')
+$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a','test_phase_4b')
 if ($PlayRound) { $cases += @('rush','mixed') }
-if ($Render) { $cases += 'render_play' }
+if ($Render) { $cases += @('render_play','render_models') }
 foreach ($test in $cases) {
     $arguments = @('--headless','--path', $project)
-    if ($test -eq 'render_play') { $arguments = @('--windowed','--resolution','1280x720','--path',$project) }
+    if ($test -in 'render_play','render_models') { $arguments = @('--windowed','--resolution','1280x720','--path',$project) }
     if ($test -in 'rush','mixed') { $arguments += @('--script','res://tests/play_round.gd','--',$test) }
     elseif ($test -eq 'import') { $arguments += '--import' }
     else { $arguments += @('--script',"res://tests/$test.gd") }

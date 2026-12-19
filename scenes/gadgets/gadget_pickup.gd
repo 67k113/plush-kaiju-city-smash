@@ -12,6 +12,9 @@ func _ready():
 	collision_layer = 0
 	collision_mask = 2
 	MeshFactory.solid(self,Vector3(13,16,13),Vector3.UP*8)
+	if MeshFactory.asset(self,"gadgets/cotton_bale"):
+		body_entered.connect(collect)
+		return
 	for i in 5:
 		MeshFactory.box(self,Vector3.ONE*10,Vector3(3*cos(i*1.26),10,3*sin(i*1.26)),Color.WHITE,true)
 	for size in [Vector3(3,10,17),Vector3(10,3,17)]:
