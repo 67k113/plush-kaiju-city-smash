@@ -5,6 +5,15 @@ func place(node, x, z):
 	add_child(node)
 
 func _ready():
+	var site = preload("res://scenes/gadgets/ball_pickup.gd").new()
+	place(site,-9,-9)
+	for x in [-1,1]:
+		for z in [-1,1]:
+			var cone = site.position+Vector3(x*7,0,z*7)
+			MeshFactory.box(self,Vector3(2,3,2),cone+Vector3.UP*1.5,Color("f47819"))
+			MeshFactory.box(self,Vector3(2.1,0.6,2.1),cone+Vector3.UP*2,Color.WHITE)
+	add_child(preload("res://scenes/fx/decal_ring_pool.gd").new())
+	add_child(preload("res://scenes/fx/effect_pool.gd").new())
 	var asphalt = Color("394758")
 	var curb = Color("97a7b1")
 	var paint = Color("f9deb0")

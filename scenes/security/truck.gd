@@ -13,6 +13,7 @@ var next_turn := 0.0
 
 func _ready():
 	add_to_group("security")
+	AudioManager.cue("siren")
 	hp = [DemoConfig.WATER.hp,DemoConfig.HARPOON.hp,DemoConfig.MISSILE.hp][kind]
 	motion_mode = MOTION_MODE_FLOATING
 	MeshFactory.solid(self,Vector3(5,5,9),Vector3.UP*2.7)
@@ -55,7 +56,32 @@ func drive(goal,delta):
 	move_and_slide()
 	position.y = 0
 
+var flight := 0.0
+
+func launch(origin,damage):
+	var away = (global_position-origin).slide(Vector3.UP).normalized()
+	if away.is_zero_approx():
+		away = Vector3.RIGHT
+	flight = 0.65
+	velocity = away*38+Vector3.UP*29
+	player.detach(self)
+	beam.hide()
+	take_damage(damage)
+
 func _physics_process(delta):
+	if flight>0:
+		flight = maxf(0,flight-delta)
+		velocity.y -= 90*delta
+		if dead:
+			position += velocity*delta
+			rotation.z += delta*8
+			if flight<=0:
+				explode()
+		else:
+			move_and_slide()
+			if flight<=0:
+				position.y = 0
+		return
 	if dead:
 		return
 	cooldown -= delta
@@ -116,6 +142,12 @@ func take_damage(amount):
 	collision_layer = 0
 	collision_mask = 0
 	director.score.security_kill()
+	if flight>0:
+		set_physics_process(true)
+		return
+	explode()
+
+func explode():
 	var burst = MeshFactory.box(director,Vector3.ONE,position+Vector3.UP*3,Color.ORANGE,true)
 	burst.add_to_group("truck_bursts")
 	var t = burst.create_tween()

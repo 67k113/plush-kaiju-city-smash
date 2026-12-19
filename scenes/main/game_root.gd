@@ -7,6 +7,7 @@ const RIG = preload("res://scenes/kaiju/kaiju_camera_rig.tscn")
 const DIRECTOR = preload("res://scenes/security/security_director.gd")
 const PICKUP = preload("res://scenes/gadgets/gadget_pickup.tscn")
 var state := State.PLAYING
+var ball_rng := RandomNumberGenerator.new()
 var rng := RandomNumberGenerator.new()
 var ending := 0.0
 var restarting := false
@@ -61,6 +62,7 @@ func _ready():
 	record_event("blind_start" if $HUD.blind else "start")
 	EventBus.score_changed.connect(track_score)
 	EventBus.shop_ruined.connect(drop_cotton)
+	EventBus.tower_collapsed.connect(drop_ball)
 	EventBus.collapsed.connect(collapse_feedback)
 	set_pause(false)
 
@@ -70,6 +72,12 @@ func collapse_feedback(_pos,_dir):
 			first_ms = elapsed_ms()
 			record_event("first_collapse")
 		HitFeedback.hitstop(0.11,0.9)
+
+func drop_ball(at):
+	if state==State.PLAYING and ball_rng.randf()<DemoConfig.BALL.chance:
+		var pickup = preload("res://scenes/gadgets/ball_pickup.gd").new()
+		pickup.position = at
+		$CBD.add_child(pickup)
 
 func drop_cotton(at):
 	if state==State.PLAYING and preload("res://scenes/gadgets/gadget_pickup.gd").drops($Kaiju.hp,rng):
@@ -159,6 +167,7 @@ func restart():
 func reset_round():
 	record_event("restart")
 	HitFeedback.reset()
+	AudioManager.reset()
 	for node in [$Security,$Rig,$Kaiju,$CBD]:
 		node.free()
 	$Score.locked = false
@@ -183,3 +192,4 @@ func reset_round():
 
 func _exit_tree():
 	HitFeedback.reset()
+	AudioManager.reset()

@@ -101,6 +101,7 @@ func award(amount: int):
 func shatter():
 	if state == State.INTACT:
 		state = State.GLASS_BROKEN
+		EventBus.effect.emit("glass",global_position+Vector3.UP*profile.height*0.57)
 		shell.hide()
 		award(profile.total_usd*15/100)
 
@@ -168,6 +169,8 @@ func hit_pillar(index, damage, direction):
 func collapse(direction):
 	if state>=State.COLLAPSING:
 		return
+	if state==State.INTACT:
+		EventBus.effect.emit("glass",global_position+Vector3.UP*profile.height*0.57)
 	state = State.COLLAPSING
 	award(profile.total_usd-scored_usd)
 	fall = direction.slide(Vector3.UP).normalized()
@@ -193,6 +196,9 @@ func collapse(direction):
 		c.angular_velocity = Vector3.UP.cross(fall)*(0.4+t)
 	set_physics_process(true)
 	EventBus.collapsed.emit(global_position,fall)
+	EventBus.effect.emit("dust",global_position)
+	if profile.pillars==6:
+		EventBus.tower_collapsed.emit(global_position)
 
 func _physics_process(delta):
 	var previous = elapsed

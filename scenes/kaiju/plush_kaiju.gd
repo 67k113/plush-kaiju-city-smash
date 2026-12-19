@@ -23,6 +23,7 @@ var hp: float = 1000.0:
 			for mesh in pivot.get_children():
 				if mesh is MeshInstance3D and mesh.has_meta("clean"):
 					mesh.material_override.albedo_color = mesh.get_meta("clean").darkened(dirt_scorch_amount*0.76)
+var ball = preload("res://scenes/gadgets/wrecking_ball.gd").new()
 var rope = preload("res://scenes/gadgets/grapple_rope.gd").new()
 var puff_cooldown := 0.0
 var tail: MeshInstance3D
@@ -51,6 +52,7 @@ var release_pending := false
 
 func _ready():
 	add_child(rope)
+	add_child(ball)
 	add_child(fist)
 	add_child(feet)
 	add_child(slam)
@@ -154,6 +156,9 @@ func _physics_process(delta):
 	if not HitFeedback.deadline and buffer.pending.has("gadget_rope"):
 		buffer.consume()
 		rope.fire(Vector3.FORWARD.rotated(Vector3.UP,rig.rotation.y+rig.extra_yaw))
+	elif not HitFeedback.deadline and buffer.pending.has("gadget_use"):
+		buffer.consume()
+		ball.activate()
 	var swinging = rope.active
 	rope.tick(delta)
 	if swinging:
@@ -235,6 +240,7 @@ func _physics_process(delta):
 			var before = int(stride/PI)
 			stride += delta*8
 			if int(stride/PI)>before:
+				EventBus.footstep.emit(global_transform,before%2)
 				HitFeedback.trauma = maxf(0.15,HitFeedback.trauma)
 	guide.visible = aiming
 	animate(delta,dir.length())
@@ -331,10 +337,4 @@ func missile_hit():
 		drop_tank()
 
 func fluff():
-	for i in 5:
-		var puff = MeshFactory.box(get_parent(),Vector3.ONE*4,position+Vector3.UP*29,Color.WHITE,true)
-		var t = puff.create_tween()
-		var shift = Vector3(31*cos(i*1.26),12+i*2,31*sin(i*1.26))
-		t.tween_property(puff,"position",puff.position+shift,0.45)
-		t.parallel().tween_property(puff,"scale",Vector3.ONE*0.1,0.45)
-		t.tween_callback(puff.queue_free)
+	EventBus.effect.emit("cotton",global_position+Vector3.UP*29)

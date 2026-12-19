@@ -9,3 +9,8 @@ signal shop_ruined(at: Vector3)
 
 
 signal trial_event(event: String)
+
+
+signal tower_collapsed(at: Vector3)
+signal effect(kind: String, at: Vector3)
+signal footstep(pose: Transform3D, side: int)

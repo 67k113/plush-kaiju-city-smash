@@ -1,7 +1,7 @@
 extends "res://tests/runner.gd"
 
 func _initialize():
-	run(["opening"])
+	run(["opening","ball_preview"])
 
 func capture(label):
 	await RenderingServer.frame_post_draw
@@ -93,5 +93,33 @@ func opening():
 	await create_timer(1.0).timeout
 	await capture("retry")
 	check(game.state==game.State.CAPTURED and game.get_node("HUD/Result").visible,"rendered capture")
+	game.free()
+	return true
+
+
+func ball_preview():
+	var game = load("res://scenes/main/game_root.tscn").instantiate()
+	root.add_child(game)
+	var player = game.get_node("Kaiju")
+	player.position = get_first_node_in_group("ball_pickups").position
+	await create_timer(0.2).timeout
+	check(player.ball.stocked,"rendered E pickup")
+	var key = InputEventKey.new()
+	key.physical_keycode = KEY_E
+	key.pressed = true
+	Input.parse_input_event(key)
+	await physics_frame
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	await create_timer(0.35).timeout
+	check(player.ball.visible and player.ball.pulses>=1,"rendered E spin")
+	await capture("wrecking_ball")
+	var tank = get_first_node_in_group("tankers")
+	tank.position = player.position+Vector3(30,0,-23)
+	tank.detonate()
+	player.fluff()
+	await create_timer(0.26).timeout
+	await capture("particles")
 	game.free()
 	return true

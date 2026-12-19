@@ -19,7 +19,7 @@ $setting = 'network/tls/editor_tls_certificates = "' + $pem.Replace('\','/') + '
 $override = Join-Path $project 'override.cfg'
 $temporary = $false
 try {
-$cases = @('import','check_3d_scene','test_demo_rules')
+$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a')
 if ($PlayRound) { $cases += @('rush','mixed') }
 if ($Render) { $cases += 'render_play' }
 foreach ($test in $cases) {

@@ -2,6 +2,7 @@ extends CanvasLayer
 
 var blind := OS.get_cmdline_user_args().has("blind")
 var watch: Label
+var ball_slot: Label
 var target_info: Label
 var stability: ColorRect
 var warning: Label
@@ -75,6 +76,9 @@ func _ready():
 	panel(Vector2(36,878),Vector2(490,65),navy)
 	charge = label_at(Vector2(58,893),"",25,gold)
 	charge.visible = not blind
+	panel(Vector2(537,878),Vector2(251,65),navy).visible = not blind
+	ball_slot = label_at(Vector2(555,893),"",25,gold)
+	ball_slot.visible = not blind
 	pause_panel = panel(Vector2.ZERO,Vector2(1920,1080),Color("091126cc"))
 	for i in 2:
 		var button := Button.new()
@@ -138,6 +142,9 @@ func _process(_delta):
 	health.text = "棉花   %d / 1000"%ceili(player.hp)
 	hp_bar.size.x = 318*player.hp/1000
 	hp_frame.color = Color("bc293a") if player.hp<300 and Time.get_ticks_msec()%600<300 else Color("101c30ee")
+	ball_slot.text = "E  拆迁铁球" if player.ball.stocked else "E  拾取 50 t 铁球"
+	if player.ball.remaining>0:
+		ball_slot.text = "铁球  %.1f s"%player.ball.remaining+("  +1" if player.ball.stocked else "")
 	charge.text = "Q  抓钩   "+"●".repeat(player.rope.charges)+"○".repeat(2-player.rope.charges)
 	if player.rope.charges<2:
 		charge.text += "   %.1f 秒恢复"%(7-player.rope.refill)
