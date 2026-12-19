@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/kaiju/kaiju_camera_rig.gd" id="logic"]
+
+[node name="Rig" type="Node3D"]
+script = ExtResource("logic")
+
+[node name="Arm" type="SpringArm3D" parent="."]
+spring_length = 100.0
+collision_mask = 4
+margin = 1.0
+
+[node name="Camera" type="Camera3D" parent="Arm"]
+current = true
+fov = 72.0
+far = 950.0

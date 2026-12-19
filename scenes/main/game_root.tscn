@@ -2,6 +2,12 @@
 
 [ext_resource type="PackedScene" path="res://scenes/main/cbd_arena.tscn" id="arena"]
 
+[ext_resource type="Script" path="res://scenes/main/game_root.gd" id="root"]
+[ext_resource type="Script" path="res://scripts/core/score_manager.gd" id="score"]
+[ext_resource type="PackedScene" path="res://scenes/kaiju/plush_kaiju.tscn" id="player"]
+[ext_resource type="PackedScene" path="res://scenes/kaiju/kaiju_camera_rig.tscn" id="rig"]
+[ext_resource type="PackedScene" path="res://scenes/ui/demo_hud.tscn" id="hud"]
+
 [sub_resource type="Environment" id="day"]
 background_mode = 1
 background_color = Color(0.43, 0.72, 0.93, 1)
@@ -11,6 +17,10 @@ ambient_light_energy = 0.85
 tonemap_mode = 4
 
 [node name="Game" type="Node3D"]
+script = ExtResource("root")
+
+[node name="Score" type="Node" parent="."]
+script = ExtResource("score")
 
 [node name="World" type="WorldEnvironment" parent="."]
 environment = SubResource("day")
@@ -23,7 +33,9 @@ directional_shadow_max_distance = 380.0
 
 [node name="CBD" parent="." instance=ExtResource("arena")]
 
-[node name="View" type="Camera3D" parent="."]
-position = Vector3(0, 75, 105)
-rotation = Vector3(-0.48, 0, 0)
-current = true
+[node name="Kaiju" parent="." instance=ExtResource("player")]
+position = Vector3(37,0.1,3)
+
+[node name="Rig" parent="." instance=ExtResource("rig")]
+
+[node name="HUD" parent="." instance=ExtResource("hud")]

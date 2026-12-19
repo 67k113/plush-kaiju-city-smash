@@ -1,0 +1,176 @@
+extends CharacterBody3D
+
+const GRAVITY = 70.0
+var hp := DemoConfig.MAX_HP
+var buffer := ActionBuffer.new()
+var fist := Impact.new(16)
+var feet := Impact.new(11)
+var slam := Impact.new(DemoConfig.SLAM.radius)
+var held = null
+var aiming := false
+var diving := false
+var cooldown := 0.0
+var combo := 0
+var chain_time := 0.0
+var stride := 0.0
+var squash := 0.0
+var arms := []
+var legs := []
+var last_punch := -1
+var guide: MeshInstance3D
+var grab_pending := false
+var release_pending := false
+@onready var rig = get_parent().get_node("Rig")
+@onready var pivot = $VisualPivot
+
+func _ready():
+	add_child(fist)
+	add_child(feet)
+	add_child(slam)
+	guide = MeshFactory.box(self,Vector3(0.65,0.12,85),Vector3(0,0.42,-55),Color("ffe357"))
+	guide.hide()
+	fist.position = Vector3(0,17,-19)
+	feet.position.y = 2
+	MeshFactory.model(pivot,"res://assets/models/kaiju/plush_platypus_kaiju.glb",build_plush)
+
+func oval(size,pos,tint):
+	return MeshFactory.box(pivot,size,pos,tint,true)
+
+func build_plush():
+	var cream := Color("fff0d3")
+	var gold := Color("ffac26")
+	oval(Vector3(32,43,31),Vector3.UP*26,cream)
+	oval(Vector3(38,32,35),Vector3.UP*49,cream)
+	oval(Vector3(24,7,17),Vector3(0,45,-17),gold)
+	oval(Vector3(16,7,30),Vector3(0,10,20),Color("c88648")).rotation.x = 0.24
+	for s in [-1,1]:
+		oval(Vector3(3.5,4,4),Vector3(8*s,52,-15),Color("211925"))
+		oval(Vector3.ONE*1.2,Vector3(8*s+0.5,52.7,-16.8),Color.WHITE)
+		oval(Vector3(5,2,3),Vector3(12*s,47,-12),Color("fc9585"))
+		arms.append(oval(Vector3(10,22,11),Vector3(s*15,28,0),cream))
+		legs.append(oval(Vector3(14,11,18),Vector3(s*8,5.5,-3),gold))
+	return pivot
+
+func clear_actions():
+	buffer.clear()
+	grab_pending = false
+	aiming = false
+	release_pending = false
+
+func _input(event):
+	if event.is_action_pressed("interact_grab"):
+		grab_pending = true
+	for action in ActionBuffer.ORDER:
+		if event.is_action_pressed(action):
+			buffer.push(action)
+	if event.is_action_released("attack_primary") and held:
+		release_pending = true
+
+func nearest_tanker():
+	var nearest = null
+	var dist = DemoConfig.TANK.reach
+	for tank in get_tree().get_nodes_in_group("tankers"):
+		var d = global_position.distance_to(tank.global_position)
+		if tank.mode == tank.Mode.PARKED and d<=dist:
+			dist = d
+			nearest = tank
+	return nearest
+
+func _physics_process(delta):
+	buffer.advance(delta)
+	cooldown -= delta
+	chain_time -= delta
+	if chain_time<=0:
+		combo = 0
+	var axis = Input.get_vector("move_left","move_right","move_forward","move_back",0.2)
+	var dir = Vector3(axis.x,0,axis.y).rotated(Vector3.UP,rig.rotation.y)
+	if held and not rig.centering:
+		rotation.y = rig.rotation.y
+	elif dir.length()>0.05:
+		rotation.y = lerp_angle(rotation.y,atan2(-dir.x,-dir.z),1-exp(-delta*16))
+	velocity.x = dir.x*DemoConfig.SPEED
+	velocity.z = dir.z*DemoConfig.SPEED
+	velocity.y -= GRAVITY*delta
+	if not HitFeedback.deadline and cooldown<=0 and not diving:
+		if grab_pending and not held:
+			held = nearest_tanker()
+			if held:
+				held.grab($Hands)
+				rig.centering = true
+		grab_pending = false
+		match buffer.consume():
+			"jump":
+				if is_on_floor():
+					velocity.y = sqrt(2*GRAVITY*DemoConfig.JUMP_HEIGHT)-GRAVITY*delta/2
+					squash = -0.2
+			"attack_primary":
+				if held:
+					aiming = true
+					rotation.y = rig.rotation.y
+				else:
+					strike(false)
+			"attack_heavy":
+				if not held:
+					if is_on_floor():
+						strike(true)
+					else:
+						diving = true
+						velocity.y = -105
+	if aiming and release_pending:
+		held.release(global_position,-basis.z,true)
+		held = null
+		clear_actions()
+	move_and_slide()
+	position.x = clampf(position.x,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	position.z = clampf(position.z,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	if is_on_floor():
+		if diving:
+			diving = false
+			slam.blast(DemoConfig.SLAM.damage)
+			HitFeedback.hitstop(DemoConfig.SLAM.stop,DemoConfig.SLAM.trauma)
+			cooldown = 0.46
+			squash = 0.36
+		for hit in feet.targets():
+			if hit.collider.is_in_group("street"):
+				hit.collider.crush()
+		if dir.length()>0:
+			var before = int(stride/PI)
+			stride += delta*8
+			if int(stride/PI)>before:
+				HitFeedback.trauma = maxf(0.15,HitFeedback.trauma)
+	guide.visible = aiming
+	animate(delta,dir.length())
+
+func strike(sweep):
+	var n = 2 if sweep else combo
+	last_punch = n
+	cooldown = 0.46 if n==2 else 0.29
+	chain_time = 1.0
+	combo = (n+1)%3
+	squash = 0.14
+	var touched = {}
+	for hit in fist.targets():
+		var b = hit.collider.get_parent()
+		if b.is_in_group("buildings") and not touched.has(b):
+			b.punch(fist.global_position,DemoConfig.PUNCH[n],-basis.z)
+			touched[b] = true
+			if not sweep:
+				break
+	if not touched.is_empty():
+		HitFeedback.hitstop(DemoConfig.STOPS[n],DemoConfig.SHAKE[n])
+
+func animate(delta,motion):
+	squash = lerpf(squash,0,1-exp(-delta*8))
+	pivot.scale = Vector3(1+squash*0.4,1-squash,1+squash*0.4)
+	pivot.rotation.x = lerpf(pivot.rotation.x,-0.7 if diving else 0.0,1-exp(-delta*15))
+	pivot.position.y = 9 if diving else abs(sin(stride))*motion
+	pivot.rotation.z = cos(stride)*motion*0.05
+	for i in arms.size():
+		var swing = sin(stride+i*PI)*motion
+		legs[i].position.z = -3+swing*5
+		legs[i].position.y = 5.5+maxf(0,swing)*3
+		var reach = clampf(cooldown*4,0,1) if last_punch in [2,i] else 0.0
+		if held:
+			reach = 0.8
+		arms[i].position = Vector3((i*2-1)*(15-6*reach),28,-swing*3-15*reach)
+		arms[i].rotation.x = reach*1.45

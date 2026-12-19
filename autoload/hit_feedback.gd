@@ -11,7 +11,12 @@ func hitstop(seconds: float, shake := 0.0):
 	Engine.time_scale = 0.05
 	trauma = maxf(trauma, shake)
 
-func _process(delta):
+var last := Time.get_ticks_usec()
+
+func _process(_delta):
+	var now = Time.get_ticks_usec()
+	var delta = (now-last)/1e6
+	last = now
 	if deadline and Time.get_ticks_usec() >= deadline:
 		deadline = 0
 		Engine.time_scale = 1.0

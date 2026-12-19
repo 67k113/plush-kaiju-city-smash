@@ -1,0 +1,49 @@
+extends Node3D
+
+func place(node, x, z):
+	node.position = Vector3(x,0,z)
+	add_child(node)
+
+func _ready():
+	var asphalt = Color("394758")
+	var curb = Color("97a7b1")
+	var paint = Color("f9deb0")
+	for sx in [-1,1]:
+		for sz in [-1,1]:
+			MeshFactory.box(self,Vector3(124,0.3,124),Vector3(sx*78,0,sz*78),curb)
+			MeshFactory.box(self,Vector3(116,0.35,116),Vector3(sx*78,0,sz*78),asphalt)
+			var lots = [Vector2(37,39),Vector2(104,39),Vector2(97,107)]
+			if sz==1:
+				lots = [Vector2(37,111),Vector2(104,39),Vector2(104,105)]
+			for i in 3:
+				var building = preload("res://scenes/buildings/destructible_building.tscn").instantiate()
+				if i==1 or (i==2 and sx*sz<0):
+					building.profile = preload("res://data/buildings/shop.tres")
+				var x = lots[i].x*sx
+				var z = lots[i].y*sz
+				MeshFactory.box(self,Vector3(45,0.5,45),Vector3(x,0,z),curb)
+				place(building,x,z)
+			for point in [Vector2(52 if sz>0 else 77,6),Vector2(8,85)]:
+				var tank = preload("res://scenes/props/fuel_tanker.tscn").instantiate()
+				place(tank,point.x*sx,point.y*sz)
+			for i in 15:
+				var prop = preload("res://scenes/props/street_prop.tscn").instantiate()
+				prop.kind = i%3
+				var offset = [4,14,12][prop.kind]
+				var a = [18,19,34,62,50,70,66,91,104,99,114,112,122,128,136][i]
+				place(prop,sx*(a if i%2 else offset),sz*(offset if i%2 else a))
+	for axis in 2:
+		var along = Vector3.RIGHT if axis else Vector3.BACK
+		var across = Vector3.BACK if axis else Vector3.RIGHT
+		for side in [-1,1]:
+			var length = Vector3(380,0.12,50) if axis else Vector3(50,0.12,380)
+			MeshFactory.box(self,length,across*165*side,asphalt)
+			for offset in [14,140,189]:
+				MeshFactory.box(self,along*380+across*(4 if offset==14 else 0.7)+Vector3.UP*0.16,across*offset*side,curb)
+			for i in range(-17,18):
+				if abs(i)>1:
+					MeshFactory.box(self,along*5+Vector3.UP*0.16+across*0.42,along*i*8+across*side*5,paint)
+				MeshFactory.box(self,along*5+Vector3.UP*0.18+across*0.6,along*i*10+across*side*165,paint)
+			for i in range(-6,7):
+				var height = 30+abs(i*37+axis*13)%69
+				MeshFactory.box(self,Vector3(28,height,28),along*i*35+across*side*224+Vector3.UP*height/2,Color("748da6"))

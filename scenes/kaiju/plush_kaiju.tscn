@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/kaiju/plush_kaiju.gd" id="logic"]
+
+[sub_resource type="CapsuleShape3D" id="main"]
+radius = 10.0
+height = 65.0
+
+[node name="Kaiju" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("logic")
+
+[node name="Capsule" type="CollisionShape3D" parent="."]
+shape = SubResource("main")
+position = Vector3(0, 32.5, 0)
+
+[node name="VisualPivot" type="Node3D" parent="."]
+
+[node name="Hands" type="Marker3D" parent="."]
+position = Vector3(0, 25, -18)

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://data/buildings/profile.gd" id="profile"]
+
+[resource]
+script = ExtResource("profile")
+width = 24.0
+height = 46.0
+stories = 12
+pillars = 4
+hp = 150
+total_usd = 6500000
+facade = Color(0.79, 0.32, 0.19, 1)
