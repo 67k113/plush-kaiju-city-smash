@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://scenes/kaiju/kaiju_camera_rig.tscn" id="rig"]
 [ext_resource type="PackedScene" path="res://scenes/ui/demo_hud.tscn" id="hud"]
 
+[ext_resource type="Script" path="res://scenes/security/security_director.gd" id="security"]
+
 [sub_resource type="Environment" id="day"]
 background_mode = 1
 background_color = Color(0.43, 0.72, 0.93, 1)
@@ -39,3 +41,7 @@ position = Vector3(37,0.1,3)
 [node name="Rig" parent="." instance=ExtResource("rig")]
 
 [node name="HUD" parent="." instance=ExtResource("hud")]
+
+
+[node name="Security" type="Node3D" parent="."]
+script = ExtResource("security")

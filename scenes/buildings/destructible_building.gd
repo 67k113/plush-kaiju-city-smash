@@ -111,6 +111,11 @@ func punch(point: Vector3, damage: int, direction: Vector3):
 				floors[i].collision_mask = 0
 				award(profile.total_usd*35/400)
 			return
+	var closest = nearest_support(point)
+	if closest>=0:
+		hit_pillar(closest,damage,direction)
+
+func nearest_support(point):
 	var closest = -1
 	var dist = INF
 	for i in hp.size():
@@ -118,8 +123,7 @@ func punch(point: Vector3, damage: int, direction: Vector3):
 		if hp[i]>0 and d<dist:
 			dist = d
 			closest = i
-	if closest >= 0:
-		hit_pillar(closest,damage,direction)
+	return closest
 
 func hit_pillar(index, damage, direction):
 	if state >= State.COLLAPSING or hp[index]<=0:
@@ -178,4 +182,6 @@ func _physics_process(delta):
 		for i in 6:
 			var slab = MeshFactory.box(mound,Vector3(profile.width*0.74,2.5,profile.width*0.63),Vector3.UP*(1+i),Color("566679").lightened(i*0.055))
 			slab.rotation = Vector3(0.06*i,i*1.7,-0.12)
+		if profile.pillars==4:
+			EventBus.shop_ruined.emit(mound.global_position)
 		queue_free()

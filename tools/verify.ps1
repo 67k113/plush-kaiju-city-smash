@@ -1,4 +1,4 @@
-param([string]$Godot = "$PSScriptRoot\..\.verify\Godot_v4.8-stable_win64.exe")
+param([string]$Godot = "$PSScriptRoot\..\.verify\Godot_v4.8-stable_win64.exe",[switch]$Render,[switch]$PlayRound)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
 $logs = Join-Path $project '.verify'
@@ -19,8 +19,12 @@ $setting = 'network/tls/editor_tls_certificates = "' + $pem.Replace('\','/') + '
 $override = Join-Path $project 'override.cfg'
 $temporary = $false
 try {
-foreach ($test in 'import','check_3d_scene','test_demo_rules') {
+$cases = @('import','check_3d_scene','test_demo_rules')
+if ($PlayRound) { $cases += 'play_round' }
+if ($Render) { $cases += 'render_play' }
+foreach ($test in $cases) {
     $arguments = @('--headless','--path', $project)
+    if ($test -eq 'render_play') { $arguments = @('--windowed','--resolution','1280x720','--path',$project) }
     if ($test -eq 'import') { $arguments += '--import' }
     else { $arguments += @('--script',"res://tests/$test.gd") }
     $out = "$logs\$test.log"
@@ -44,7 +48,8 @@ foreach ($test in 'import','check_3d_scene','test_demo_rules') {
     $process = [Diagnostics.Process]::Start($start)
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()
-    if (!$process.WaitForExit(90000)) { $process.Kill(); throw "$test timeout" }
+    $timeout = if ($test -eq 'play_round') { 140000 } else { 90000 }
+    if (!$process.WaitForExit($timeout)) { $process.Kill(); throw "$test timeout" }
     [IO.File]::WriteAllText($out,$stdout.Result)
     [IO.File]::WriteAllText($err,$stderr.Result)
     $lines = Get-Content -Encoding UTF8 $out,$err
@@ -57,5 +62,5 @@ foreach ($test in 'import','check_3d_scene','test_demo_rules') {
 } finally {
     if ($temporary) { Remove-Item -LiteralPath $override }
 }
-Write-Host 'ALL HEADLESS GATES PASSED'
+Write-Host 'ALL REQUESTED GATES PASSED'
 exit 0

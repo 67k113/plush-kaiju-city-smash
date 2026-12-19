@@ -1,6 +1,7 @@
 extends Node
 
 var deadline := 0
+var intensity := 1.0
 var trauma := 0.0
 
 func _ready():

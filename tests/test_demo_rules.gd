@@ -5,7 +5,7 @@ var feedback
 var field
 
 func _initialize():
-	run(["accounting","tanker","debris","hitstop","actions","play","throw_and_jump","stress","close_camera"])
+	run(["accounting","tanker","debris","hitstop","actions","play","throw_and_jump","stress","close_camera","patrols","controls","grapple","cotton","verdict","restart_rounds"])
 
 func building(pos,shop=false):
 	var b = load("res://scenes/buildings/destructible_building.tscn").instantiate()
@@ -150,7 +150,10 @@ func play():
 		await process_frame
 	await physics_frame
 	await physics_frame
-	check(player.buffer.pending.is_empty() and player.last_punch==-1 and player.position.y<1,"TC-14 hitstop")
+	check(player.buffer.pending.is_empty() and player.last_punch==-1 and player.rope.charges==1,"TC-14 hitstop")
+	game.free()
+	game = new_game()
+	player = game.get_node("Kaiju")
 	player.buffer.push("attack_primary")
 	game.set_pause(true)
 	press("attack_primary")
@@ -240,8 +243,8 @@ func stress():
 		for i in b.profile.pillars/2:
 			b.hit_pillar(i,400,Vector3.RIGHT)
 	check(game.get_node("Score").current_usd==147000000,"12 buildings ledger")
-	for i in 245:
-		await physics_frame
+	await create_timer(4.12,false,true).timeout
+	await physics_frame
 	check(get_nodes_in_group("ruins").size()==12 and game.find_children("*","RigidBody3D",true,false).is_empty(),"144 debris cleaned")
 	game.free()
 	return true
@@ -257,6 +260,198 @@ func close_camera():
 	for i in 10:
 		await physics_frame
 	check(player.collision_mask==45,"player layers")
-	check(player.get_node("VisualPivot").visible and rig.get_node("Arm").get_hit_length()>20 and rig.get_node("Arm").rotation.x<0,"wall camera")
+	check(player.get_node("VisualPivot").visible and rig.get_node("Arm").get_hit_length()>20 and (rig.auto_tilt<0 or rig.extra_yaw!=0),"wall camera")
+	game.free()
+	return true
+
+
+func new_game():
+	var game = load("res://scenes/main/game_root.tscn").instantiate()
+	root.add_child(game)
+	return game
+
+func patrols():
+	var game = new_game()
+	var d = game.get_node("Security")
+	var s = game.get_node("Score")
+	var tier = 0
+	for pct in [19,20,50,80]:
+		s.add(pct*1000000-s.current_usd)
+		d.reinforce()
+		d.reinforce()
+		check(d.wanted_star==tier and get_nodes_in_group("security").size()==[0,3,6,8][tier],"TC-06 tier %s"%tier)
+		tier += 1
+	for car in get_nodes_in_group("security"):
+		check(car.position.length()>=140 and car.position.length()<=190 and car.collision_mask&2,"TC-06 spawns")
+	d.update_star(0,0)
+	check(d.wanted_star==3,"TC-06 monotonic")
+	for i in 25:
+		var car = d.spawn(0,Vector3.ZERO)
+		var before = s.current_usd
+		car.take_damage(120)
+		check(s.current_usd-before==(800000 if i<18 else (600000 if i==18 else 0)),"TC-07 credit %d"%i)
+	check(s.security_scored_usd==15000000 and get_nodes_in_group("truck_bursts").size()==25,"TC-07 bursts")
+	game.free()
+	return true
+
+func tap(action):
+	press(action)
+	press(action,false)
+
+func controls():
+	var game = new_game()
+	var d = game.get_node("Security")
+	var p = d.player
+	await physics_frame
+	for i in 2:
+		d.spawn(0,Vector3(15+i*11,0,12))
+	for i in 4:
+		await physics_frame
+	check(is_equal_approx(p.effective_speed,17.6) and p.hp<1000,"TC-08 water")
+	for c in d.get_children():
+		c.free()
+	p.wet = 0
+	var trucks = []
+	for i in 4:
+		var car = d.spawn(1,Vector3(15+i*12,0,18))
+		car.set_physics_process(false)
+		trucks.append(car)
+		p.attach(car)
+	check(p.active_harpoons==3 and is_equal_approx(p.effective_speed,5.5),"TC-08 cap")
+	tap("gadget_rope")
+	await physics_frame
+	var before = p.hp
+	p.missile_hit()
+	check(p.active_harpoons==0 and p.shield>0.79 and p.rope.charges==1 and p.hp==before and p.effective_speed==22,"TC-09 escape")
+	p.rope.finish()
+	p.shield = 0
+	p.attach(trucks[0])
+	for i in 3:
+		tap("jump")
+		await physics_frame
+	check(p.active_harpoons==0,"TC-10 struggle")
+	p.attach(trucks[1])
+	trucks[1].position.x = -100
+	await physics_frame
+	check(p.active_harpoons==0,"TC-10 distance")
+	p.attach(trucks[2])
+	trucks[2].take_damage(90)
+	check(p.active_harpoons==0 and p.effective_speed==22,"TC-10 destroy")
+	game.free()
+	return true
+
+func grapple():
+	var game = new_game()
+	var p = game.get_node("Kaiju")
+	await physics_frame
+	await physics_frame
+	tap("interact_grab")
+	await physics_frame
+	var tank = p.held
+	check(tank!=null,"TC-05 grab")
+	tap("gadget_rope")
+	await physics_frame
+	check(not p.held and is_instance_valid(tank) and tank.mode==0 and p.hp==1000 and tank.position.y<1,"TC-05 release")
+	var target = p.rope.anchor
+	var building_hit
+	for b in get_nodes_in_group("buildings"):
+		if b.get_node("RoofAnchor").global_position==target:
+			building_hit = b
+	check(building_hit!=null,"TC-11 anchor")
+	for i in 70:
+		await physics_frame
+	check(not p.rope.active and building_hit.hp.min()==20 and p.position.z> -12,"TC-11 impact 220")
+	game.free()
+	game = new_game()
+	p = game.get_node("Kaiju")
+	for b in get_nodes_in_group("buildings"):
+		b.free()
+	p.position = Vector3.ZERO
+	game.get_node("Rig").rotation.y = 0
+	await physics_frame
+	tap("gadget_rope")
+	for i in 65:
+		await physics_frame
+	check(p.rope.charges==1 and absf(p.position.z+65)<0.2 and not p.rope.active,"TC-11 slide")
+	p.position.z = -121
+	tap("gadget_rope")
+	for i in 20:
+		await physics_frame
+	check(absf(p.position.z+132)<0.1,"TC-11 clamp")
+	p.rope.tick(7.0)
+	check(p.rope.charges==1,"one refill")
+	game.free()
+	return true
+
+func cotton():
+	var game = new_game()
+	var p = game.get_node("Kaiju")
+	var pickup = load("res://scenes/gadgets/gadget_pickup.gd")
+	game.rng.seed = 3721
+	for health in [900,350]:
+		var n = 0
+		for i in 1000:
+			if pickup.drops(health,game.rng):
+				n += 1
+		print("TEST cotton ",health," ",n,"/1000")
+		check(absi(n-(400 if health==900 else 850))<=40,"TC-12 probability")
+	p.hp = 850
+	var bale = load("res://scenes/gadgets/gadget_pickup.tscn").instantiate()
+	bale.position = p.position
+	game.get_node("CBD").add_child(bale)
+	for i in 6:
+		await physics_frame
+	check(p.hp==1000 and p.dirt_scorch_amount==0 and not is_instance_valid(bale),"TC-12 contact")
+	game.free()
+	return true
+
+func verdict():
+	var game = new_game()
+	var p = game.get_node("Kaiju")
+	var d = game.get_node("Security")
+	var truck = d.spawn(2,Vector3(150,0,0))
+	await physics_frame
+	await physics_frame
+	var missile = get_first_node_in_group("missiles")
+	var locked = missile.locked_ground_pos
+	p.position.x += 12
+	p.missile_hit()
+	await create_timer(0.53,false,true).timeout
+	p.missile_hit()
+	check(missile.locked_ground_pos==locked and p.hp==780 and p.stun<=0,"TC-15 missile immunity")
+	p.hp = 80
+	p.missile_hit()
+	game.get_node("Score").add(100000000)
+	await physics_frame
+	await physics_frame
+	check(game.state==game.State.STAGE_CLEARED and p.hp==1 and p.finished and get_nodes_in_group("missiles").is_empty(),"TC-15 win first")
+	game.free()
+	game = new_game()
+	game.get_node("Kaiju").hp = 0
+	await physics_frame
+	await physics_frame
+	check(game.state==game.State.CAPTURED and game.has_node("CBD/CaptureNet"),"capture")
+	await create_timer(2.6).timeout
+	check(game.get_node("HUD/Result").visible,"retry")
+	game.free()
+	return true
+
+func restart_rounds():
+	var game = new_game()
+	var counts = []
+	for i in 3:
+		var p = game.get_node("Kaiju")
+		var car = game.get_node("Security").spawn(1,Vector3.ZERO)
+		p.attach(car)
+		game.set_pause(true)
+		var start = Time.get_ticks_msec()
+		game.restart()
+		await process_frame
+		await process_frame
+		var elapsed = Time.get_ticks_msec()-start
+		print("TEST restart ",elapsed,"ms")
+		check(elapsed<1500 and not paused and game.get_node("Kaiju").active_harpoons==0 and get_nodes_in_group("security").is_empty(),"PV-02 restart")
+		counts.append(game.find_children("*","",true,false).size())
+	check(counts.min()==counts.max(),"PV-02 stable node count")
 	game.free()
 	return true

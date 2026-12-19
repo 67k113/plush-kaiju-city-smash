@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[node name="Result" type="ColorRect"]
+offset_right = 1920.0
+offset_bottom = 1080.0
+color = Color(0.025, 0.055, 0.11, 0.82)
+visible = false
+
+[node name="Heading" type="Label" parent="."]
+offset_top = 315.0
+offset_right = 1920.0
+offset_bottom = 415.0
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 58
+theme_override_colors/font_color = Color(1,0.8,0.28,1)
+
+[node name="Bill" type="Label" parent="."]
+offset_top = 440.0
+offset_right = 1920.0
+offset_bottom = 610.0
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 34
+
+[node name="Retry" type="Button" parent="."]
+offset_left = 770.0
+offset_top = 650.0
+offset_right = 1150.0
+offset_bottom = 735.0
+text = "再拆一次"
+theme_override_font_sizes/font_size = 32

@@ -1,7 +1,31 @@
 extends CharacterBody3D
 
 const GRAVITY = 70.0
-var hp := DemoConfig.MAX_HP
+var finished := false
+var wet := 0.0
+var stun := 0.0
+var immunity := 0.0
+var shield := 0.0
+var struggle := 0
+var harpoons := []
+var active_harpoons: int:
+	get: return harpoons.size()
+var effective_speed: float:
+	get:
+		var tether = maxf(0.25,1-active_harpoons*DemoConfig.HARPOON.slow)
+		return DemoConfig.SPEED*tether*(DemoConfig.WATER.speed if wet>0 else 1.0)
+var dirt_scorch_amount := 0.0
+var hp: float = 1000.0:
+	set(value):
+		hp = clampf(value,0,DemoConfig.MAX_HP)
+		dirt_scorch_amount = clampf(1.0-hp/DemoConfig.MAX_HP,0,0.85)
+		if is_node_ready():
+			for mesh in pivot.get_children():
+				if mesh is MeshInstance3D and mesh.has_meta("clean"):
+					mesh.material_override.albedo_color = mesh.get_meta("clean").darkened(dirt_scorch_amount*0.76)
+var rope = preload("res://scenes/gadgets/grapple_rope.gd").new()
+var puff_cooldown := 0.0
+var tail: MeshInstance3D
 var buffer := ActionBuffer.new()
 var fist := Impact.new(16)
 var feet := Impact.new(11)
@@ -20,10 +44,11 @@ var last_punch := -1
 var guide: MeshInstance3D
 var grab_pending := false
 var release_pending := false
-@onready var rig = get_parent().get_node("Rig")
+@onready var rig = get_parent().get_node_or_null("Rig")
 @onready var pivot = $VisualPivot
 
 func _ready():
+	add_child(rope)
 	add_child(fist)
 	add_child(feet)
 	add_child(slam)
@@ -34,7 +59,9 @@ func _ready():
 	MeshFactory.model(pivot,"res://assets/models/kaiju/plush_platypus_kaiju.glb",build_plush)
 
 func oval(size,pos,tint):
-	return MeshFactory.box(pivot,size,pos,tint,true)
+	var mesh = MeshFactory.box(pivot,size,pos,tint,true)
+	mesh.set_meta("clean",tint)
+	return mesh
 
 func build_plush():
 	var cream := Color("fff0d3")
@@ -42,7 +69,8 @@ func build_plush():
 	oval(Vector3(32,43,31),Vector3.UP*26,cream)
 	oval(Vector3(38,32,35),Vector3.UP*49,cream)
 	oval(Vector3(24,7,17),Vector3(0,45,-17),gold)
-	oval(Vector3(16,7,30),Vector3(0,10,20),Color("c88648")).rotation.x = 0.24
+	tail = oval(Vector3(16,7,30),Vector3(0,10,20),Color("c88648"))
+	tail.rotation.x = 0.24
 	for s in [-1,1]:
 		oval(Vector3(3.5,4,4),Vector3(8*s,52,-15),Color("211925"))
 		oval(Vector3.ONE*1.2,Vector3(8*s+0.5,52.7,-16.8),Color.WHITE)
@@ -58,6 +86,8 @@ func clear_actions():
 	release_pending = false
 
 func _input(event):
+	if finished:
+		return
 	if event.is_action_pressed("interact_grab"):
 		grab_pending = true
 	for action in ActionBuffer.ORDER:
@@ -77,7 +107,31 @@ func nearest_tanker():
 	return nearest
 
 func _physics_process(delta):
+	if finished:
+		return
+	wet = maxf(0,wet-delta)
+	shield = maxf(0,shield-delta)
+	stun = maxf(0,stun-delta)
+	immunity = maxf(0,immunity-delta)
+	puff_cooldown -= delta
+	for car in harpoons.duplicate():
+		if not is_instance_valid(car) or position.distance_to(car.position)>DemoConfig.HARPOON.snap:
+			detach(car)
+	if active_harpoons:
+		hurt(active_harpoons*DemoConfig.HARPOON.dps*delta)
 	buffer.advance(delta)
+	if not HitFeedback.deadline and buffer.pending.has("gadget_rope"):
+		buffer.consume()
+		rope.fire(Vector3.FORWARD.rotated(Vector3.UP,rig.rotation.y+rig.extra_yaw))
+	var swinging = rope.active
+	rope.tick(delta)
+	if swinging:
+		animate(delta,0)
+		return
+	if stun>0:
+		velocity = Vector3.DOWN*35
+		move_and_slide()
+		return
 	cooldown -= delta
 	chain_time -= delta
 	if chain_time<=0:
@@ -85,11 +139,11 @@ func _physics_process(delta):
 	var axis = Input.get_vector("move_left","move_right","move_forward","move_back",0.2)
 	var dir = Vector3(axis.x,0,axis.y).rotated(Vector3.UP,rig.rotation.y)
 	if held and not rig.centering:
-		rotation.y = rig.rotation.y
+		rotation.y = rig.rotation.y+rig.extra_yaw
 	elif dir.length()>0.05:
 		rotation.y = lerp_angle(rotation.y,atan2(-dir.x,-dir.z),1-exp(-delta*16))
-	velocity.x = dir.x*DemoConfig.SPEED
-	velocity.z = dir.z*DemoConfig.SPEED
+	velocity.x = dir.x*effective_speed
+	velocity.z = dir.z*effective_speed
 	velocity.y -= GRAVITY*delta
 	if not HitFeedback.deadline and cooldown<=0 and not diving:
 		if grab_pending and not held:
@@ -100,13 +154,17 @@ func _physics_process(delta):
 		grab_pending = false
 		match buffer.consume():
 			"jump":
-				if is_on_floor():
+				if active_harpoons:
+					struggle += 1
+					if struggle>=DemoConfig.HARPOON.presses:
+						detach(harpoons[0])
+				elif is_on_floor():
 					velocity.y = sqrt(2*GRAVITY*DemoConfig.JUMP_HEIGHT)-GRAVITY*delta/2
 					squash = -0.2
 			"attack_primary":
 				if held:
 					aiming = true
-					rotation.y = rig.rotation.y
+					rotation.y = rig.rotation.y+rig.extra_yaw
 				else:
 					strike(false)
 			"attack_heavy":
@@ -150,6 +208,10 @@ func strike(sweep):
 	squash = 0.14
 	var touched = {}
 	for hit in fist.targets():
+		if hit.collider.is_in_group("security"):
+			hit.collider.take_damage(DemoConfig.PUNCH[n])
+			touched[hit.collider] = true
+			continue
 		var b = hit.collider.get_parent()
 		if b.is_in_group("buildings") and not touched.has(b):
 			b.punch(fist.global_position,DemoConfig.PUNCH[n],-basis.z)
@@ -174,3 +236,63 @@ func animate(delta,motion):
 			reach = 0.8
 		arms[i].position = Vector3((i*2-1)*(15-6*reach),28,-swing*3-15*reach)
 		arms[i].rotation.x = reach*1.45
+
+
+func drop_tank():
+	if held:
+		held.release(global_position,-basis.z,false)
+		held = null
+	clear_actions()
+	guide.hide()
+
+func attach(car):
+	if shield>0 or finished or car in harpoons or active_harpoons>=DemoConfig.HARPOON.limit:
+		return false
+	harpoons.append(car)
+	if held:
+		drop_tank()
+	return true
+
+func detach(car):
+	if car not in harpoons:
+		return
+	harpoons.erase(car)
+	struggle = 0
+	if is_instance_valid(car):
+		car.cooldown = 3.0
+		car.beam.hide()
+
+func clear_all_harpoons():
+	for car in harpoons.duplicate():
+		detach(car)
+
+func spray(delta):
+	if shield<=0 and not finished:
+		wet = DemoConfig.WATER.dry
+		hurt(DemoConfig.WATER.dps*delta)
+
+func hurt(amount):
+	if shield>0 or finished:
+		return
+	hp -= amount
+	if puff_cooldown<=0:
+		puff_cooldown = 0.5
+		fluff()
+
+func missile_hit():
+	if shield>0 or finished:
+		return
+	hurt(DemoConfig.MISSILE.damage)
+	if immunity<=0:
+		stun = DemoConfig.MISSILE.stun
+		immunity = DemoConfig.MISSILE.immunity
+		drop_tank()
+
+func fluff():
+	for i in 5:
+		var puff = MeshFactory.box(get_parent(),Vector3.ONE*4,position+Vector3.UP*29,Color.WHITE,true)
+		var t = puff.create_tween()
+		var shift = Vector3(31*cos(i*1.26),12+i*2,31*sin(i*1.26))
+		t.tween_property(puff,"position",puff.position+shift,0.45)
+		t.parallel().tween_property(puff,"scale",Vector3.ONE*0.1,0.45)
+		t.tween_callback(puff.queue_free)

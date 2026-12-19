@@ -35,8 +35,56 @@ func opening():
 	for b in get_nodes_in_group("buildings"):
 		for i in b.profile.pillars/2:
 			b.hit_pillar(i,400,Vector3.RIGHT)
-	await create_timer(4.2).timeout
+	await create_timer(1.2).timeout
+	await capture("cheer")
+	await create_timer(3.0).timeout
 	check(get_nodes_in_group("ruins").size()==12,"rendered cleanup")
 	await capture("settled")
+	check(game.state==game.State.STAGE_CLEARED and game.get_node("HUD/Result").visible,"rendered victory")
+	for i in 3:
+		var start_retry = Time.get_ticks_msec()
+		game.restart()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		await physics_frame
+		var elapsed_retry = Time.get_ticks_msec()-start_retry
+		print("TEST graphical restart ",elapsed_retry,"ms")
+		check(elapsed_retry<1500 and game.state==game.State.PLAYING,"rendered restart")
+	var player = game.get_node("Kaiju")
+	player.position = Vector3(37,0.1,-10)
+	game.get_node("Rig").rotation.y = PI
+	await create_timer(0.35).timeout
+	await capture("wall")
+	player.position = Vector3(37,0.1,3)
+	game.get_node("Rig").rotation.y = 0.32
+	var d = game.get_node("Security")
+	game.get_node("Score").add(80000000)
+	d.spawn(1,Vector3(12,0,8))
+	d.spawn(2,Vector3(150,0,0))
+	await create_timer(0.65).timeout
+	await capture("patrol")
+	check(player.active_harpoons>0,"anchor attached")
+	var key = InputEventKey.new()
+	key.physical_keycode = KEY_Q
+	key.pressed = true
+	Input.parse_input_event(key)
+	await create_timer(0.15).timeout
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	check(player.active_harpoons==0 and player.rope.charges==1,"escape")
+	await capture("escape")
+	player.hp = 350
+	var bale = load("res://scenes/gadgets/gadget_pickup.tscn").instantiate()
+	bale.position = player.position
+	game.get_node("CBD").add_child(bale)
+	await create_timer(0.12).timeout
+	check(player.hp==650,"heal")
+	player.hp = 0
+	await create_timer(1.7).timeout
+	await capture("net")
+	await create_timer(1.0).timeout
+	await capture("retry")
+	check(game.state==game.State.CAPTURED and game.get_node("HUD/Result").visible,"rendered capture")
 	game.free()
 	return true

@@ -1,5 +1,11 @@
 extends CanvasLayer
 
+var health: Label
+var hp_bar: ColorRect
+var hp_frame: ColorRect
+var stars: Label
+var charge: Label
+var overlay: ColorRect
 var total: Label
 var percent: Label
 var bar: ColorRect
@@ -45,6 +51,13 @@ func _ready():
 	hint.size.x = 1920
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	EventBus.score_changed.connect(refresh)
+	hp_frame = panel(Vector2(36,30),Vector2(362,96),navy)
+	health = label_at(Vector2(58,44),"",30)
+	hp_bar = panel(Vector2(58,96),Vector2(318,12),Color("46e4bf"))
+	panel(Vector2(1490,30),Vector2(394,92),navy)
+	stars = label_at(Vector2(1515,51),"",30,gold)
+	panel(Vector2(36,878),Vector2(490,65),navy)
+	charge = label_at(Vector2(58,893),"",25,gold)
 	pause_panel = panel(Vector2.ZERO,Vector2(1920,1080),Color("091126cc"))
 	for i in 2:
 		var button := Button.new()
@@ -57,6 +70,32 @@ func _ready():
 			button.pressed.connect(get_parent().restart)
 		else:
 			button.pressed.connect(get_parent().set_pause.bind(false))
+
+	var caption = Label.new()
+	caption.text = "震屏强度"
+	caption.position = Vector2(775,654)
+	caption.add_theme_font_size_override("font_size",26)
+	pause_panel.add_child(caption)
+	var slider = HSlider.new()
+	slider.position = Vector2(900,654)
+	slider.size = Vector2(250,42)
+	slider.value = HitFeedback.intensity*100
+	slider.value_changed.connect(func(v): HitFeedback.intensity = v/100.0)
+	pause_panel.add_child(slider)
+	overlay = preload("res://scenes/ui/result_overlay.tscn").instantiate()
+	add_child(overlay)
+	overlay.get_node("Retry").pressed.connect(get_parent().restart)
+
+func result(won,score):
+	overlay.get_node("Heading").text = "拆城成功！" if won else "被治安队成功收容！"
+	overlay.get_node("Bill").text = "城市损失   USD  %s\n其中治安车   USD  %s\n剩余棉花   %d / 1,000"%[money(score.current_usd),money(score.security_scored_usd),ceili(get_parent().get_node("Kaiju").hp)]
+	overlay.show()
+	overlay.get_node("Retry").grab_focus()
+
+func reset():
+	overlay.hide()
+	refresh(0,0)
+	gain.text = ""
 
 func refresh(value,amount):
 	total.text = "USD  "+money(value)
@@ -72,7 +111,23 @@ func refresh(value,amount):
 
 func _process(_delta):
 	var player = get_parent().get_node("Kaiju")
-	if player.held:
+	var star = get_parent().get_node("Security").wanted_star
+	stars.text = "通缉   "+"★".repeat(star)+"☆".repeat(3-star)
+	if get_parent().get_node("Score").security_scored_usd>=DemoConfig.POLICE.cap:
+		stars.text += "  已封顶"
+	health.text = "棉花   %d / 1000"%ceili(player.hp)
+	hp_bar.size.x = 318*player.hp/1000
+	hp_frame.color = Color("bc293a") if player.hp<300 and Time.get_ticks_msec()%600<300 else Color("101c30ee")
+	charge.text = "Q  抓钩   "+"●".repeat(player.rope.charges)+"○".repeat(2-player.rope.charges)
+	if player.rope.charges<2:
+		charge.text += "   %.1f 秒恢复"%(7-player.rope.refill)
+	if player.finished:
+		hint.text = ""
+	elif player.active_harpoons:
+		hint.text = "被锚车钩住 ×%d    Q 脱困  /  连按空格挣脱"%player.active_harpoons
+	elif player.wet>0:
+		hint.text = "水炮减速 20%"
+	elif player.held:
 		hint.text = "松开左键  ·  滚射" if player.aiming else "按住左键  ·  瞄准"
 	else:
 		hint.text = "F  ·  抓起油罐车" if player.nearest_tanker() else ""
