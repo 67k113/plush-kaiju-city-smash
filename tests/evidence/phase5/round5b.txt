@@ -1,0 +1,60 @@
+﻿Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4050 Laptop GPU
+
+TEST mounted release <isolated>/Release.pck
+TEST mixed time 00:00 HP 1000 USD 0
+TEST round 0.0s star 0 HP 1000
+TEST collapse 0.422 (37.0, 0.0, -34.0) USD 3200000
+TEST collapse 1.283 (37.0, 0.0, 52.0) USD 4400000
+TEST collapse 6.096 (104.0, 0.0, 39.0) USD 7600000
+TEST mixed time 00:19 HP 1000 USD 11745000
+TEST focus lost, resume via Escape
+TEST mixed time 00:35 HP 1000 USD 13915000
+TEST collapse 38.637 (104.0, 0.0, -39.0) USD 21200000
+TEST round 33.1s star 1 HP 1000
+TEST collapse 38.937 (97.0, 0.0, -107.0) USD 24400000
+TEST collapse 45.059 (37.0, 0.0, -107.0) USD 25600000
+TEST collapse 47.97 (-37.0, 0.0, -107.0) USD 26850000
+TEST mixed time 00:52 HP 940 USD 31660000
+TEST mixed time 01:08 HP 930 USD 34630000
+TEST collapse 80.987 (-37.0, 0.0, -39.0) USD 43800000
+TEST collapse 81.287 (-37.0, 0.0, 52.0) USD 45800000
+TEST round 72.3s star 2 HP 905
+TEST mixed time 01:24 HP 904 USD 49520000
+TEST collapse 86.809 (-104.0, 0.0, -39.0) USD 52720000
+TEST mixed time 01:40 HP 864 USD 59175000
+TEST collapse 106.731 (-97.0, 0.0, -107.0) USD 66460000
+TEST collapse 111.732 (-104.0, 0.0, 39.0) USD 70860000
+TEST mixed time 01:56 HP 947 USD 71060000
+TEST collapse 118.053 (-104.0, 0.0, 105.0) USD 74410000
+TEST round 106.9s star 3 HP 932
+TEST mixed time 02:11 HP 862 USD 75795000
+TEST mixed time 02:27 HP 655 USD 80365000
+TEST collapse 157.764 (-37.0, 0.0, 111.0) USD 88450000
+TEST wall 160.019s round 146.9s USD 91110000 HP 570 peak 8 used_escape true
+TEST timings mixed first_ms 424 stars_ms [38636, 81285, 118052] finish_ms 159996
+TEST restart 254ms nodes 2374.0 memory 0
+TEST mixed time 00:00 HP 1000 USD 0
+TEST round 0.0s star 0 HP 1000
+TEST collapse 0.094 (37.0, 0.0, -34.0) USD 3200000
+TEST collapse 0.971 (37.0, 0.0, 52.0) USD 4400000
+TEST collapse 2.705 (104.0, 0.0, 39.0) USD 7600000
+TEST mixed time 00:16 HP 1000 USD 11745000
+TEST mixed time 00:32 HP 1000 USD 13915000
+TEST collapse 35.326 (104.0, 0.0, -39.0) USD 21200000
+TEST round 33.1s star 1 HP 1000
+TEST collapse 35.638 (97.0, 0.0, -107.0) USD 24400000
+TEST collapse 41.838 (37.0, 0.0, -107.0) USD 25600000
+TEST collapse 44.727 (-37.0, 0.0, -107.0) USD 26800000
+TEST mixed time 00:47 HP 940 USD 28710000
+TEST mixed time 01:03 HP 929 USD 34630000
+TEST collapse 76.623 (-37.0, 0.0, -39.0) USD 43800000
+TEST collapse 76.923 (-37.0, 0.0, 52.0) USD 47660000
+TEST round 72.4s star 2 HP 904
+TEST mixed time 01:19 HP 886 USD 47660000
+TEST mixed time 01:34 HP 332 USD 47660000
+TEST wall 101.957s round 97.3s USD 47660000 HP 0 peak 6 used_escape false
+TEST timings mixed first_ms 150 stars_ms [35382, 76979, -1] finish_ms 101991
+TEST restart 394ms nodes 2374.0 memory 0
+TEST restart 276ms nodes 2374.0 memory 0
+PASS 15 checks

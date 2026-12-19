@@ -406,6 +406,20 @@ func grapple():
 	check(absf(p.position.z+132)<0.1,"TC-11 clamp")
 	p.rope.tick(7.0)
 	check(p.rope.charges==1,"one refill")
+	# An inward slide hits a barrier immediately. The 3 m recoil must stay in town.
+	for outward in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+		var wall = StaticBody3D.new()
+		game.add_child(wall)
+		wall.collision_layer = 4
+		wall.position = outward*127.5
+		MeshFactory.solid(wall,Vector3(2,70,2),Vector3.UP*35)
+		p.position = outward*139+Vector3.UP*0.1
+		await physics_frame
+		p.rope.charges = 1
+		check(p.rope.fire(-outward) and p.rope.sliding,"TC-11 border launch")
+		p.rope.tick(1.0/60)
+		check(not p.rope.active and p.position.dot(outward)>139 and p.position.dot(outward)<=140,"TC-11 bounded recoil")
+		wall.free()
 	game.free()
 	return true
 

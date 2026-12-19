@@ -1,6 +1,8 @@
-# 巨萌拆城 · Phase 4C 试玩候选版
+# 巨萌拆城 · Phase 5 Windows 试玩候选版
 
-本机双击 **play.cmd** 开始。默认 1280×720 窗口，工程基准分辨率 1920×1080。直接在 Godot 4.8 标准版打开 project.godot 后按 F5 也可以运行。
+独立版请解压 [Windows x64 压缩包](build/PlushKaiju-Windows-x64.zip)，双击 PlushKaiju.exe。包体在本机构建，Git 检出后可按 [Phase 5 验证与打包记录](PHASE_5.md) 复建。
+
+开发环境本机双击 **play.cmd** 开始。默认 1280×720 窗口，工程基准分辨率 1920×1080。直接在 Godot 4.8 标准版打开 project.godot 后按 F5 也可以运行。
 
 本机引擎位于 `.verify/Godot_v4.8-stable_win64.exe`，未纳入 Git。新检出时可把 Godot 4.8 Windows 标准版解压到 .verify 或用已有编辑器打开工程。首次运行请先导入项目。
 

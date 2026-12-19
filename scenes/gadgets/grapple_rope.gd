@@ -94,6 +94,17 @@ func fire(forward):
 	timeout = maxf(CFG.timeout,duration*1.15)
 	return true
 
+func move_bounded(motion: Vector3):
+	var target = player.position+motion
+	target.x = clampf(target.x,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	target.z = clampf(target.z,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	player.move_and_collide(target-player.position)
+	var pos = player.position
+	# Jolt recovery can add a displacement even when the motion is bounded.
+	pos.x = clampf(pos.x,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	pos.z = clampf(pos.z,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	player.position = pos
+
 func finish():
 	active = false
 	cable.hide()
@@ -137,10 +148,10 @@ func tick(delta):
 				elif index>=0:
 					b.hit_pillar(index,CFG.damage,-player.basis.z)
 				HitFeedback.hitstop(0.06,0.45)
-			player.move_and_collide(player.basis.z*3)
+			move_bounded(player.basis.z*3)
 			finish()
 			return
-		player.move_and_collide(query.motion)
+		move_bounded(query.motion)
 		if elapsed>=timeout or t>=1 or (not sliding and player.position.distance_to(endpoint)<CFG.tolerance):
 			finish()
 			return
