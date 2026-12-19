@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main/cbd_arena.tscn" id="arena"]
+
+[sub_resource type="Environment" id="day"]
+background_mode = 1
+background_color = Color(0.43, 0.72, 0.93, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.79, 0.87, 1, 1)
+ambient_light_energy = 0.85
+tonemap_mode = 4
+
+[node name="Game" type="Node3D"]
+
+[node name="World" type="WorldEnvironment" parent="."]
+environment = SubResource("day")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.92, -0.48, 0)
+light_energy = 1.65
+shadow_enabled = true
+directional_shadow_max_distance = 380.0
+
+[node name="CBD" parent="." instance=ExtResource("arena")]
+
+[node name="View" type="Camera3D" parent="."]
+position = Vector3(0, 75, 105)
+rotation = Vector3(-0.48, 0, 0)
+current = true
