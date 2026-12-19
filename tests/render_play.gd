@@ -7,6 +7,14 @@ func capture(label):
 	await RenderingServer.frame_post_draw
 	var frame = root.get_texture().get_image()
 	frame.resize(960,540)
+	if label in ["wall","patrol","opening"]:
+		var cream = 0
+		for y in range(112,390,5):
+			for x in range(270,660,5):
+				var c = frame.get_pixel(x,y)
+				if c.r>0.66 and c.g>0.57 and c.b>0.46 and c.r>c.b:
+					cream += 1
+		check(cream>120,label+" subject visible in rendered image")
 	frame.save_png("res://.verify/"+label+".png")
 
 func opening():
@@ -57,11 +65,20 @@ func opening():
 	var player = game.get_node("Kaiju")
 	player.position = Vector3(37,0.1,-10)
 	game.get_node("Rig").rotation.y = PI
+	await physics_frame
+	await physics_frame
 	await create_timer(0.35).timeout
 	await capture("wall")
+	game.set_pause(true)
+	game.get_node("HUD").slider.value = 0
+	await capture("pause")
+	game.get_node("HUD").slider.value = 100
+	game.set_pause(false)
 	check(player.get_node("VisualPivot").visible and game.get_node("Rig/Arm").get_hit_length()>20,"PV-06 wall framing")
 	player.position = Vector3(37,0.1,3)
 	game.get_node("Rig").rotation.y = 0.32
+	await physics_frame
+	await physics_frame
 	var d = game.get_node("Security")
 	game.get_node("Score").add(72000000)
 	d.spawn(1,Vector3(12,0,8))
@@ -87,6 +104,9 @@ func opening():
 	game.get_node("CBD").add_child(bale)
 	await create_timer(0.12).timeout
 	check(player.hp==650,"heal")
+	player.hp = 185
+	await create_timer(0.15).timeout
+	await capture("low_hp")
 	player.hp = 0
 	await create_timer(1.7).timeout
 	await capture("net")

@@ -20,7 +20,7 @@ var hp: float = 1000.0:
 		hp = clampf(value,0,DemoConfig.MAX_HP)
 		dirt_scorch_amount = clampf(1.0-hp/DemoConfig.MAX_HP,0,0.85)
 		if fleece:
-			fleece.albedo_color = fleece_color.darkened(dirt_scorch_amount*0.76)
+			fleece.set_shader_parameter("dirt_scorch_amount",dirt_scorch_amount)
 		if is_node_ready():
 			for mesh in pivot.get_children():
 				if mesh is MeshInstance3D and mesh.has_meta("clean"):
@@ -43,8 +43,7 @@ var chain_time := 0.0
 var stride := 0.0
 var squash := 0.0
 var animator: AnimationPlayer
-var fleece: StandardMaterial3D
-var fleece_color: Color
+var fleece: ShaderMaterial
 var arms := []
 var legs := []
 var last_punch := -1
@@ -75,9 +74,19 @@ func _ready():
 			for i in mesh.mesh.get_surface_count():
 				var mat = mesh.get_active_material(i)
 				if mat and mat.resource_name=="Plush":
-					fleece = mat.duplicate()
-					fleece_color = fleece.albedo_color
+					fleece = ShaderMaterial.new()
+					fleece.shader = preload("res://shaders/plush_rim_fuzz.gdshader")
+					fleece.set_shader_parameter("plush_color",mat.albedo_color)
+					fleece.set_shader_parameter("nap",mat.normal_texture)
+					fleece.set_shader_parameter("dirt_scorch_amount",dirt_scorch_amount)
 					mesh.set_surface_override_material(i,fleece)
+				elif mat and mat.resource_name in ["Eye","Bill"]:
+					var detail = mat.duplicate()
+					if mat.resource_name=="Eye":
+						detail.roughness = 0.06
+					else:
+						detail.albedo_color = Color("f2d479")
+					mesh.set_surface_override_material(i,detail)
 		play_pose("Idle")
 
 func play_pose(clip):
@@ -295,6 +304,16 @@ func animate(delta,motion):
 	squash = lerpf(squash,0,1-exp(-delta*8))
 	pivot.scale = Vector3(1+squash*0.4,1-squash,1+squash*0.4)
 	pivot.rotation.x = lerpf(pivot.rotation.x,-0.7 if diving else 0.0,1-exp(-delta*15))
+	# Pivot the flip at the belly. Keep the head outside the wall on close slams.
+	var lean = -sin(pivot.rotation.x)
+	pivot.position.z = lean*28
+	if lean>0.01:
+		var head = global_position+Vector3.UP*42
+		var ray = PhysicsRayQueryParameters3D.create(head,head-basis.z*42,4)
+		var wall = get_world_3d().direct_space_state.intersect_ray(ray)
+		if wall:
+			var room = maxf(0,head.distance_to(wall.position)-14)
+			pivot.position.z = maxf(pivot.position.z,lean*51-room)
 	pivot.position.y = 9 if diving else abs(sin(stride))*motion
 	pivot.rotation.z = cos(stride)*motion*0.05
 	if animator:

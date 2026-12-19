@@ -19,7 +19,7 @@ $setting = 'network/tls/editor_tls_certificates = "' + $pem.Replace('\','/') + '
 $override = Join-Path $project 'override.cfg'
 $temporary = $false
 try {
-$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a','test_phase_4b')
+$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a','test_phase_4b','test_phase_4c')
 if ($PlayRound) { $cases += @('rush','mixed') }
 if ($Render) { $cases += @('render_play','render_models') }
 foreach ($test in $cases) {
@@ -54,7 +54,7 @@ foreach ($test in $cases) {
     [IO.File]::WriteAllText($out,$stdout.Result)
     [IO.File]::WriteAllText($err,$stderr.Result)
     $lines = Get-Content -Encoding UTF8 $out,$err
-    if ($process.ExitCode -ne 0 -or ($lines -match 'SCRIPT ERROR|ERROR:|Failed to load') -or ($test -ne 'import' -and !($lines -match '^PASS '))) {
+    if ($process.ExitCode -ne 0 -or ($lines -match 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|ERROR:|Failed to load') -or ($test -ne 'import' -and !($lines -match '^PASS '))) {
         $lines
         exit 1
     }

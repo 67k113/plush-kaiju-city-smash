@@ -74,7 +74,9 @@ func _ready():
 			var band = MeshFactory.box(f,Vector3(w+0.8,2.0,w+0.8),Vector3.DOWN*(segment-2)/2,Color("ffa63b"))
 			bands.append(band)
 	if model:
-		model.get_node("CurtainGlass").reparent(shell)
+		var facade = model.get_node("CurtainGlass")
+		preload("res://scenes/fx/facade.gd").install(facade,profile.stories)
+		facade.reparent(shell)
 	else:
 		MeshFactory.box(shell,Vector3(w+0.2,h-12,w+0.2),Vector3.UP*(h+12)/2,profile.facade)
 		for i in profile.stories:

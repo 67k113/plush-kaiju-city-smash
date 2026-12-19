@@ -675,5 +675,6 @@ func chain():
 	check(tanks[4].mode==0 and tanks[5].mode==1,"safe drop and held tanker protected")
 	check(game.get_node("Score").current_usd==4500000 and tanks[3].mode==0,"three explosions, one credit each, 44m excluded")
 	check(game.get_node("Kaiju").hp==1000,"no chain self damage")
+	await create_timer(0.16,true,false,true).timeout
 	game.free()
 	return true

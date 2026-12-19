@@ -12,10 +12,14 @@ var anchor: Vector3
 var duration: float
 var timeout: float
 var hook: Node3D
+var target_ring: MeshInstance3D
 var cable: MeshInstance3D
 @onready var player = get_parent()
 
 func _ready():
+	target_ring = preload("res://scenes/fx/signal_ring.gd").make(self,6.5,Color("ffac19"))
+	target_ring.top_level = true
+	target_ring.hide()
 	cable = MeshFactory.box(self,Vector3.ONE,Vector3.ZERO,Color.GOLD)
 	hook = MeshFactory.asset(self,"gadgets/grapple_claw")
 	if hook:

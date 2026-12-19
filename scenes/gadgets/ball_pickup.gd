@@ -8,6 +8,7 @@ func _ready():
 	collision_layer = 0
 	collision_mask = 2
 	MeshFactory.solid(self,Vector3(13,16,13),Vector3.UP*8)
+	preload("res://scenes/fx/signal_ring.gd").make(self,9.7,Color("ffae1a"))
 	add_child(head)
 	preload("res://scenes/gadgets/wrecking_ball.gd").model(head)
 	for i in 16:

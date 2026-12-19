@@ -5,6 +5,7 @@ var hp: int
 var beam: MeshInstance3D
 var cooldown := 0.0
 var dead := false
+var beacons := []
 var jet_time := 0.0
 var steering := Vector3.ZERO
 var next_turn := 0.0
@@ -19,7 +20,25 @@ func _ready():
 	MeshFactory.solid(self,Vector3(5,5,9),Vector3.UP*2.7)
 	var tint = [Color.CYAN,Color.ORANGE_RED,Color.LIME_GREEN][kind]
 	var id = ["water_cannon_truck","harpoon_winch_truck","sam_missile_truck"][kind]
-	if not MeshFactory.asset(self,"vehicles/"+id):
+	var model = MeshFactory.asset(self,"vehicles/"+id)
+	if model:
+		for housing in model.find_children("*","MeshInstance3D",true,false):
+			if housing.name.begins_with("Beacon"):
+				var lamp = StandardMaterial3D.new()
+				lamp.albedo_color = Color("ff061a") if housing.name=="BeaconRed" else Color("0070ff")
+				lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				lamp.emission_enabled = true
+				lamp.emission = lamp.albedo_color
+				housing.material_override = lamp
+				beacons.append(lamp)
+			else:
+				for i in housing.mesh.get_surface_count():
+					var mat = housing.get_active_material(i)
+					if mat.resource_name=="Navy":
+						var armor = mat.duplicate()
+						armor.albedo_color = Color("17253b")
+						housing.set_surface_override_material(i,armor)
+	else:
 		MeshFactory.box(self,Vector3(5,3,9),Vector3.UP*2,Color("152542"))
 		MeshFactory.box(self,Vector3(4.9,2,4),Vector3(0,4,-2),Color("394e73"))
 		for s in [-1,1]:
@@ -32,6 +51,11 @@ func _ready():
 	beam = MeshFactory.box(self,Vector3.ONE,Vector3.ZERO,tint)
 	beam.top_level = true
 	beam.hide()
+
+func _process(_delta):
+	var blink = int(Time.get_ticks_msec()/240)%2
+	for i in beacons.size():
+		beacons[i].emission_energy_multiplier = 4.0 if blink==i else 0.05
 
 func blocked(point):
 	var ray = PhysicsRayQueryParameters3D.create(position+Vector3.UP*4,point+Vector3.UP*4,4)

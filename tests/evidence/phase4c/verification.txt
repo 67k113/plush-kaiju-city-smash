@@ -1,0 +1,52 @@
+﻿check_3d_scene
+PASS 491 checks
+test_demo_rules
+TEST first collapse 0.304s
+TEST after shot <null> tankers 7 score 5650000
+TEST jump 42.0002670288086m
+TEST cotton 900 399/1000
+TEST cotton 350 854/1000
+TEST restart 166ms
+TEST restart 163ms
+TEST restart 160ms
+PASS 165 checks
+test_phase_4a
+TEST simultaneous audio peak 0.76052272319794
+TEST PV-08 two towers and tanker peak 0.34335657954216
+PASS 52 checks
+test_phase_4b
+TEST model kaiju/plush_platypus_kaiju tris 16456
+TEST model buildings/glass_tower_35f tris 8964
+TEST model buildings/brick_shop_12f tris 6756
+TEST model buildings/market_5f tris 5652
+TEST model buildings/ruin_mound tris 3780
+TEST model vehicles/fuel_tanker tris 3772
+TEST model vehicles/taxi tris 1844
+TEST model vehicles/sedan tris 1520
+TEST model vehicles/water_cannon_truck tris 2628
+TEST model vehicles/harpoon_winch_truck tris 3036
+TEST model vehicles/sam_missile_truck tris 3408
+TEST model gadgets/grapple_claw tris 1908
+TEST model gadgets/cotton_bale tris 2718
+TEST model gadgets/wrecking_ball tris 3336
+TEST model gadgets/capture_net tris 3376
+PASS 503 checks
+test_phase_4c
+PASS 38 checks
+render_play
+TEST rendered first collapse 0.294s
+TEST graphical restart 248ms
+TEST graphical restart 250ms
+TEST graphical restart 252ms
+PASS 20 checks
+render_models
+PASS 4 preview sheets
+record_phase_4c
+TEST captured 240 frames
+TEST captured 480 frames
+TEST captured 720 frames
+TEST captured 960 frames
+TEST captured 1200 frames
+TEST captured 1440 frames
+TEST frames 1536 elapsed_ms 64131 ball true USD 35190000
+PASS 2 checks

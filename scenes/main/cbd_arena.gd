@@ -15,12 +15,19 @@ func _ready():
 	add_child(preload("res://scenes/fx/decal_ring_pool.gd").new())
 	add_child(preload("res://scenes/fx/effect_pool.gd").new())
 	var asphalt = Color("394758")
+	var road = ShaderMaterial.new()
+	road.shader = preload("res://shaders/street.gdshader")
+	road.set_shader_parameter("asphalt",asphalt)
+	$Ground/Asphalt.material_override = road
+	var sidewalk = road.duplicate()
+	sidewalk.set_shader_parameter("asphalt",Color("9aa9b2"))
+	sidewalk.set_shader_parameter("paving",true)
 	var curb = Color("97a7b1")
 	var paint = Color("f9deb0")
 	for sx in [-1,1]:
 		for sz in [-1,1]:
 			MeshFactory.box(self,Vector3(124,0.3,124),Vector3(sx*78,0,sz*78),curb)
-			MeshFactory.box(self,Vector3(116,0.35,116),Vector3(sx*78,0,sz*78),asphalt)
+			MeshFactory.box(self,Vector3(116,0.35,116),Vector3(sx*78,0,sz*78),asphalt).material_override = road
 			var lots = [Vector2(37,39),Vector2(104,39),Vector2(97,107),Vector2(37,107)]
 			if sz==1:
 				lots = [Vector2(37,111),Vector2(104,39),Vector2(104,105),Vector2(37,52)]
@@ -38,7 +45,7 @@ func _ready():
 				var x = lots[i].x*sx
 				var z = lots[i].y*sz
 				var pad = building.profile.width+9
-				MeshFactory.box(self,Vector3(pad,0.5,pad),Vector3(x,0,z),curb)
+				MeshFactory.box(self,Vector3(pad,0.5,pad),Vector3(x,0,z),curb).material_override = sidewalk
 				place(building,x,z)
 			for point in [Vector2(52 if sz>0 else 77,6),Vector2(8,85)]:
 				var tank = preload("res://scenes/props/fuel_tanker.tscn").instantiate()
@@ -62,9 +69,19 @@ func _ready():
 			for offset in [14,140,189]:
 				MeshFactory.box(self,along*380+across*(4 if offset==14 else 0.7)+Vector3.UP*0.16,across*offset*side,curb)
 			for i in range(-17,18):
-				if abs(i)>1:
+				if abs(i)>3:
 					MeshFactory.box(self,along*5+Vector3.UP*0.16+across*0.42,along*i*8+across*side*5,paint)
 				MeshFactory.box(self,along*5+Vector3.UP*0.18+across*0.6,along*i*10+across*side*165,paint)
 			for i in range(-6,7):
 				var height = 30+abs(i*37+axis*13)%69
-				MeshFactory.box(self,Vector3(28,height,28),along*i*35+across*side*224+Vector3.UP*height/2,Color("748da6"))
+				var base = along*i*35+across*side*224
+				skyline_block(base,28,height)
+				var second = 52+abs(i*53+axis*17+side*24)%136
+				skyline_block(base*1.34+along*15,38,second)
+
+func skyline_block(base,width,height):
+	var block = MeshFactory.box(self,Vector3(width,height,width),base+Vector3.UP*height/2,Color.WHITE)
+	block.layers = 2
+	block.material_override = preload("res://scenes/fx/facade.gd").skyline()
+	var crown = MeshFactory.box(self,Vector3(width*0.64,6,width*0.64),base+Vector3.UP*(height+3),Color("586374"))
+	crown.layers = 2

@@ -1,6 +1,13 @@
 extends CanvasLayer
 
 var blind := OS.get_cmdline_user_args().has("blind")
+const NAVY = Color("0b182bf2")
+const GOLD = Color("ffcf55")
+const MINT = Color("60f3d4")
+var graphics = preload("res://scenes/ui/broadcast_graphics.gd").new()
+var cap: Label
+var slider: HSlider
+var resume: Button
 var watch: Label
 var ball_slot: Label
 var target_info: Label
@@ -23,6 +30,7 @@ var tween: Tween
 
 func panel(pos,extent,tint):
 	var rect := ColorRect.new()
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.position = pos
 	rect.size = extent
 	rect.color = tint
@@ -31,55 +39,73 @@ func panel(pos,extent,tint):
 
 func label_at(pos,words,font_size,tint=Color.WHITE):
 	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.position = pos
 	label.text = words
 	label.add_theme_font_size_override("font_size",font_size)
 	label.add_theme_color_override("font_color",tint)
-	label.add_theme_constant_override("outline_size",5)
+	label.add_theme_constant_override("outline_size",3)
 	label.add_theme_color_override("font_outline_color",Color("101a2b"))
 	add_child(label)
 	return label
 
 func _ready():
-	var navy = Color("101c30ee")
-	var gold = Color("ffcd52")
-	panel(Vector2(574,30),Vector2(772,96),navy)
-	panel(Vector2(574,30),Vector2(8,96),gold)
-	label_at(Vector2(608,48),"城市损失",26,gold)
-	total = label_at(Vector2(756,42),"USD  0",34)
-	percent = label_at(Vector2(1200,42),"0%",34,gold)
-	panel(Vector2(608,99),Vector2(704,10),Color("465166"))
-	bar = panel(Vector2(608,99),Vector2(0,10),gold)
-	gain = label_at(Vector2(840,140),"",30,gold)
-	panel(Vector2(1352,30),Vector2(125,96),navy)
-	watch = label_at(Vector2(1365,52),"00:00",30)
-	target_info = label_at(Vector2(36,139),"",24)
-	stability = panel(Vector2(38,180),Vector2(0,7),gold)
-	warning = label_at(Vector2(0,788),"",32,Color("ff6352"))
+	# Top-left cotton meter, central live feed, wanted level and equipment.
+	hp_frame = panel(Vector2(36,32),Vector2(398,102),NAVY)
+	health = label_at(Vector2(143,48),"",29)
+	panel(Vector2(143,97),Vector2(263,14),Color("425367"))
+	hp_bar = panel(Vector2(143,97),Vector2(263,14),MINT)
+	panel(Vector2(500,32),Vector2(920,102),NAVY)
+	panel(Vector2(524,49),Vector2(119,39),Color("ec394a"))
+	label_at(Vector2(566,50),"直播",25)
+	label_at(Vector2(662,50),"城市损失",25,GOLD)
+	total = label_at(Vector2(806,43),"USD  0",34)
+	percent = label_at(Vector2(1258,43),"0%",34,GOLD)
+	percent.size.x = 136
+	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	panel(Vector2(524,102),Vector2(870,12),Color("425367"))
+	bar = panel(Vector2(524,102),Vector2(0,12),GOLD)
+	gain = label_at(Vector2(824,142),"",30,GOLD)
+	cap = label_at(Vector2(1165,140),"治安车计分已封顶",24,GOLD)
+	cap.hide()
+	panel(Vector2(1486,32),Vector2(398,102),NAVY)
+	label_at(Vector2(1510,49),"通缉等级",23,Color("c3d1df"))
+	watch = label_at(Vector2(1510,81),"00:00",25)
+	stars = label_at(Vector2(1650,47),"",48,GOLD)
+	stars.add_theme_constant_override("spacing_glyph",6)
+	if not blind:
+		panel(Vector2(36,935),Vector2(626,105),NAVY)
+		panel(Vector2(36,935),Vector2(6,105),MINT)
+		panel(Vector2(334,951),Vector2(2,72),Color("43576d"))
+		for x in [60,360]:
+			panel(Vector2(x,962),Vector2(51,49),Color("2e4359"))
+		label_at(Vector2(74,964),"Q",30,MINT)
+		label_at(Vector2(124,969),"抓钩",23)
+		label_at(Vector2(377,964),"E",30,GOLD)
+	graphics.blind = blind
+	add_child(graphics)
+	charge = label_at(Vector2(195,1009),"",18,MINT)
+	charge.visible = not blind
+	ball_slot = label_at(Vector2(429,969),"",24,GOLD)
+	ball_slot.visible = not blind
+	target_info = label_at(Vector2(42,144),"",24)
+	stability = panel(Vector2(42,182),Vector2(0,7),GOLD)
+	warning = label_at(Vector2(0,792),"",35,Color("ff7662"))
+	warning.add_theme_constant_override("outline_size",9)
+	warning.add_theme_color_override("font_outline_color",Color("360807"))
 	warning.size.x = 1920
 	warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	marker = label_at(Vector2.ZERO,"◇ Q",27,gold)
-	if not blind:
-		panel(Vector2(36,956),Vector2(752,88),navy)
-		label_at(Vector2(58,968),"WASD  移动     按住左键  连拳     空格  跳跃     空中右键  肚皮拍",24)
-		label_at(Vector2(58,1005),"F  抓油罐车     中键  镜头回正     Esc  暂停 / 重开",22,gold)
-	hint = label_at(Vector2(0,845),"",30,gold)
+	marker = label_at(Vector2.ZERO,"Q",27,GOLD)
+	marker.size = Vector2(44,44)
+	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	marker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint = label_at(Vector2(0,862),"",28,GOLD)
 	hint.visible = not blind
 	hint.size.x = 1920
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	EventBus.score_changed.connect(refresh)
-	hp_frame = panel(Vector2(36,30),Vector2(362,96),navy)
-	health = label_at(Vector2(58,44),"",30)
-	hp_bar = panel(Vector2(58,96),Vector2(318,12),Color("46e4bf"))
-	panel(Vector2(1490,30),Vector2(394,92),navy)
-	stars = label_at(Vector2(1515,51),"",30,gold)
-	panel(Vector2(36,878),Vector2(490,65),navy)
-	charge = label_at(Vector2(58,893),"",25,gold)
-	charge.visible = not blind
-	panel(Vector2(537,878),Vector2(251,65),navy).visible = not blind
-	ball_slot = label_at(Vector2(555,893),"",25,gold)
-	ball_slot.visible = not blind
 	pause_panel = panel(Vector2.ZERO,Vector2(1920,1080),Color("091126cc"))
+	pause_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	for i in 2:
 		var button := Button.new()
 		button.text = ["继续拆城   Esc","重新开始"][i]
@@ -90,6 +116,7 @@ func _ready():
 		if i:
 			button.pressed.connect(get_parent().restart)
 		else:
+			resume = button
 			button.pressed.connect(get_parent().set_pause.bind(false))
 
 	var caption = Label.new()
@@ -97,11 +124,27 @@ func _ready():
 	caption.position = Vector2(775,654)
 	caption.add_theme_font_size_override("font_size",26)
 	pause_panel.add_child(caption)
-	var slider = HSlider.new()
+	slider = HSlider.new()
 	slider.position = Vector2(900,654)
 	slider.size = Vector2(250,42)
 	slider.value = HitFeedback.intensity*100
-	slider.value_changed.connect(func(v): HitFeedback.intensity = v/100.0)
+	var strength = Label.new()
+	strength.position = Vector2(1170,654)
+	strength.add_theme_font_size_override("font_size",26)
+	strength.text = "%d%%"%slider.value
+	pause_panel.add_child(strength)
+	slider.value_changed.connect(func(v):
+		HitFeedback.intensity = v/100.0
+		strength.text = "%d%%"%v
+	)
+	var keys = Label.new()
+	keys.position = Vector2(0,760)
+	keys.size.x = 1920
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	keys.add_theme_font_size_override("font_size",25)
+	keys.text = "WASD  移动    左键  连拳    空格  跳跃    右键  重击 / 拍地\nF  抓车    左键按住瞄准、松开投车    中键  镜头回正"
+	keys.visible = not blind
+	pause_panel.add_child(keys)
 	pause_panel.add_child(slider)
 	overlay = preload("res://scenes/ui/result_overlay.tscn").instantiate()
 	add_child(overlay)
@@ -123,7 +166,7 @@ func refresh(value,amount):
 	total.text = "USD  "+money(value)
 	var fraction = minf(1,float(value)/DemoConfig.GOAL)
 	percent.text = "%d%%"%floori(fraction*100)
-	bar.size.x = 704*fraction
+	bar.size.x = 870*fraction
 	gain.text = "+ $"+money(amount)
 	if tween:
 		tween.kill()
@@ -136,18 +179,22 @@ func _process(_delta):
 	watch.text = get_parent().clock_text()
 	update_targets(player)
 	var star = get_parent().get_node("Security").wanted_star
-	stars.text = "通缉   "+"★".repeat(star)+"☆".repeat(3-star)
-	if get_parent().get_node("Score").security_scored_usd>=DemoConfig.POLICE.cap:
-		stars.text += "  已封顶"
-	health.text = "棉花   %d / 1000"%ceili(player.hp)
-	hp_bar.size.x = 318*player.hp/1000
-	hp_frame.color = Color("bc293a") if player.hp<300 and Time.get_ticks_msec()%600<300 else Color("101c30ee")
-	ball_slot.text = "E  拆迁铁球" if player.ball.stocked else "E  拾取 50 t 铁球"
+	stars.text = "★".repeat(star)+"☆".repeat(3-star)
+	cap.visible = get_parent().get_node("Score").security_scored_usd>=DemoConfig.POLICE.cap
+	health.text = "棉花  %d / 1000"%ceili(player.hp)
+	hp_bar.size.x = 263*player.hp/1000
+	graphics.alert = player.hp<300 and Time.get_ticks_msec()%800<400
+	hp_frame.color = Color("a41f35") if graphics.alert else NAVY
+	hp_bar.color = Color("ff615e") if player.hp<300 else MINT
+	ball_slot.text = "拆迁铁球  就绪" if player.ball.stocked else "铁球  ·  空槽"
 	if player.ball.remaining>0:
-		ball_slot.text = "铁球  %.1f s"%player.ball.remaining+("  +1" if player.ball.stocked else "")
-	charge.text = "Q  抓钩   "+"●".repeat(player.rope.charges)+"○".repeat(2-player.rope.charges)
-	if player.rope.charges<2:
-		charge.text += "   %.1f 秒恢复"%(7-player.rope.refill)
+		ball_slot.text = "铁球  %.1f 秒"%player.ball.remaining+("  +1" if player.ball.stocked else "")
+	graphics.charges = player.rope.charges
+	graphics.ratio = clampf(player.rope.refill/DemoConfig.ROPE.refill,0,1)
+	graphics.locked = marker.visible
+	graphics.reticle = marker.position+marker.size/2
+	graphics.queue_redraw()
+	charge.text = "%.1f 秒恢复"%(DemoConfig.ROPE.refill-player.rope.refill) if player.rope.charges<2 else ""
 	if player.finished:
 		hint.text = ""
 	elif player.active_harpoons:
@@ -171,7 +218,8 @@ func update_targets(player):
 	stability.size.x = 0
 	warning.text = ""
 	marker.hide()
-	if player.finished:
+	player.rope.target_ring.hide()
+	if player.finished or get_tree().paused:
 		return
 	var closest = 46.0
 	var target = null
@@ -181,7 +229,7 @@ func update_targets(player):
 			closest = d
 			target = b
 	if target and target.lightweight() and not blind:
-		target_info.text = "易拆楼    一击即倒"
+		target_info.text = "易拆楼   左键一击即倒"
 	elif target and target.state!=target.State.INTACT:
 		if target.protected_floors():
 			var remaining = target.floor_hp.reduce(func(a,b): return a+b)
@@ -200,8 +248,10 @@ func update_targets(player):
 		var camera = rig.get_node("Arm/Camera")
 		if anchor and not camera.is_position_behind(anchor.global_position):
 			var point = camera.unproject_position(anchor.global_position)
-			marker.position = Vector2(clampf(point.x-26,20,1810),clampf(point.y-42,184,780))
+			marker.position = Vector2(clampf(point.x-22,20,1810),clampf(point.y-22,184,780))
 			var head = camera.unproject_position(player.position+Vector3.UP*49)
-			if head.distance_to(point)<105:
-				marker.position.y = maxf(182,head.y-165)
+			if absf(head.x-point.x)<158 and point.y>head.y-145 and point.y<head.y+220:
+				marker.position.x = clampf(head.x+201 if head.x<1460 else head.x-245,42,1810)
 			marker.show()
+			player.rope.target_ring.global_position = anchor.global_position+Vector3.UP*1.2
+			player.rope.target_ring.show()

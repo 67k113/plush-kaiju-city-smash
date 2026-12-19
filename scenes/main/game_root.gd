@@ -103,6 +103,8 @@ func set_pause(value):
 	get_tree().paused = value
 	$Kaiju.clear_actions()
 	$HUD.pause_panel.visible = value
+	if value:
+		$HUD.resume.grab_focus()
 	if DisplayServer.get_name()!="headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
 		if not value:

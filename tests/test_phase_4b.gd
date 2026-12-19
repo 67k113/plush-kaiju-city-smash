@@ -66,7 +66,7 @@ func gameplay():
 	root.add_child(game)
 	await physics_frame
 	var p = game.get_node("Kaiju")
-	check(p.fleece!=null and p.fleece.normal_enabled,"plush normal")
+	check(p.fleece!=null and p.fleece.get_shader_parameter("nap") is Texture2D,"plush normal")
 	check(p.animator.assigned_animation=="Idle","idle")
 	check(p.get_node("Capsule").shape.height==65 and p.get_node("Capsule").shape.radius==10,"capsule unchanged")
 	for b in get_nodes_in_group("buildings"):

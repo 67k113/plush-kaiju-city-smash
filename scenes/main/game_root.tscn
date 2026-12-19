@@ -10,13 +10,34 @@
 
 [ext_resource type="Script" path="res://scenes/security/security_director.gd" id="security"]
 
+[sub_resource type="ProceduralSkyMaterial" id="horizon"]
+sky_top_color = Color(0.16, 0.38, 0.67, 1)
+sky_horizon_color = Color(1, 0.79, 0.57, 1)
+sky_curve = 0.27
+ground_bottom_color = Color(0.22, 0.24, 0.31, 1)
+ground_horizon_color = Color(0.94, 0.72, 0.56, 1)
+sun_angle_max = 12.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("horizon")
+
 [sub_resource type="Environment" id="day"]
-background_mode = 1
-background_color = Color(0.43, 0.72, 0.93, 1)
+background_mode = 2
+sky = SubResource("sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.79, 0.87, 1, 1)
-ambient_light_energy = 0.85
+ambient_light_color = Color(0.78, 0.85, 1, 1)
+ambient_light_energy = 0.78
 tonemap_mode = 4
+tonemap_exposure = 1.08
+fog_enabled = true
+fog_light_color = Color(1, 0.86, 0.74, 1)
+fog_density = 0.00053
+fog_sun_scatter = 0.045
+fog_sky_affect = 0.24
+sdfgi_enabled = false
+glow_enabled = true
+glow_intensity = 0.25
+glow_bloom = 0.015
 
 [node name="Game" type="Node3D"]
 script = ExtResource("root")
@@ -28,10 +49,22 @@ script = ExtResource("score")
 environment = SubResource("day")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.92, -0.48, 0)
-light_energy = 1.65
+rotation = Vector3(-0.56, -0.92, 0)
+light_color = Color(1, 0.83, 0.62, 1)
+light_energy = 3.1
+light_angular_distance = 0.7
+directional_shadow_mode = 2
 shadow_enabled = true
 directional_shadow_max_distance = 380.0
+
+[node name="CityReflection" type="ReflectionProbe" parent="."]
+position = Vector3(0, 54, 0)
+size = Vector3(366, 188, 366)
+update_mode = 0
+box_projection = true
+cull_mask = 2
+max_distance = 510.0
+intensity = 0.87
 
 [node name="CBD" parent="." instance=ExtResource("arena")]
 
