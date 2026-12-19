@@ -150,7 +150,8 @@ func collapse(direction):
 	for c in chunks:
 		c.show()
 		c.collision_layer = 8
-		c.collision_mask = 13
+		c.collision_mask = 15
+		c.continuous_cd = true
 		c.freeze = false
 		var t = c.position.y/profile.height
 		c.linear_velocity = fall*(4+36*t)+Vector3.UP*t*4

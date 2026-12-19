@@ -5,7 +5,7 @@ var feedback
 var field
 
 func _initialize():
-	run(["accounting","tanker","debris","hitstop","actions","play","throw_and_jump","stress"])
+	run(["accounting","tanker","debris","hitstop","actions","play","throw_and_jump","stress","close_camera"])
 
 func building(pos,shop=false):
 	var b = load("res://scenes/buildings/destructible_building.tscn").instantiate()
@@ -77,6 +77,7 @@ func debris():
 	await physics_frame
 	for i in 3:
 		edge.hit_pillar(i,260,Vector3.LEFT)
+	check(edge.chunks[0].collision_mask & 2,"debris contacts player")
 	check(edge.chunks.filter(func(c): return not c.freeze).size()==12,"TC-03 active")
 	for i in 15:
 		await physics_frame
@@ -242,5 +243,20 @@ func stress():
 	for i in 245:
 		await physics_frame
 	check(get_nodes_in_group("ruins").size()==12 and game.find_children("*","RigidBody3D",true,false).is_empty(),"144 debris cleaned")
+	game.free()
+	return true
+
+
+func close_camera():
+	var game = load("res://scenes/main/game_root.tscn").instantiate()
+	root.add_child(game)
+	var player = game.get_node("Kaiju")
+	var rig = game.get_node("Rig")
+	player.position = Vector3(37,0.1,-10)
+	rig.rotation.y = PI
+	for i in 10:
+		await physics_frame
+	check(player.collision_mask==45,"player layers")
+	check(player.get_node("VisualPivot").visible and rig.get_node("Arm").get_hit_length()>20 and rig.get_node("Arm").rotation.x<0,"wall camera")
 	game.free()
 	return true

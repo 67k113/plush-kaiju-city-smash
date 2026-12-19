@@ -3,6 +3,22 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
 $logs = Join-Path $project '.verify'
 New-Item -ItemType Directory -Force $logs | Out-Null
+# Isolate CLI settings and logs from the interactive editor on Windows.
+$profileDir = Join-Path $logs 'profile'
+$editorDir = Join-Path $profileDir 'Godot'
+New-Item -ItemType Directory -Force $editorDir | Out-Null
+$pem = Join-Path $logs 'windows.pem'
+Get-ChildItem Cert:\LocalMachine\Root | ForEach-Object {
+    '-----BEGIN CERTIFICATE-----'
+    [Convert]::ToBase64String($_.RawData,[Base64FormattingOptions]::InsertLineBreaks)
+    '-----END CERTIFICATE-----'
+} | Set-Content -LiteralPath $pem -Encoding ASCII
+$setting = 'network/tls/editor_tls_certificates = "' + $pem.Replace('\','/') + '"'
+@('[gd_resource type="EditorSettings" format=3]','','[resource]',$setting) |
+    Set-Content "$editorDir\editor_settings-4.8.tres" -Encoding ASCII
+$override = Join-Path $project 'override.cfg'
+$temporary = $false
+try {
 foreach ($test in 'import','check_3d_scene','test_demo_rules') {
     $arguments = @('--headless','--path', $project)
     if ($test -eq 'import') { $arguments += '--import' }
@@ -11,6 +27,13 @@ foreach ($test in 'import','check_3d_scene','test_demo_rules') {
     $err = "$logs\$test.err.log"
     $start = New-Object System.Diagnostics.ProcessStartInfo
     $start.FileName = $Godot
+    $start.EnvironmentVariables['APPDATA'] = $profileDir
+    if ($test -eq 'check_3d_scene' -and !(Test-Path $override)) {
+        $stream = [IO.File]::Open($override,'CreateNew','Write')
+        $temporary = $true
+        $stream.Dispose()
+        @('[network]','tls/certificate_bundle_override="res://.verify/windows.pem"') | Set-Content $override -Encoding ASCII
+    }
     $start.Arguments = $arguments -join " "
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -31,6 +54,8 @@ foreach ($test in 'import','check_3d_scene','test_demo_rules') {
     }
     $lines -match '^PASS |^TEST '
 }
+} finally {
+    if ($temporary) { Remove-Item -LiteralPath $override }
+}
 Write-Host 'ALL HEADLESS GATES PASSED'
 exit 0
-
