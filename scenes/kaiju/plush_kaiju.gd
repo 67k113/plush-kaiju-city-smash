@@ -33,6 +33,7 @@ var slam := Impact.new(DemoConfig.SLAM.radius)
 var held = null
 var aiming := false
 var diving := false
+var airtime := 0.0
 var cooldown := 0.0
 var combo := 0
 var chain_time := 0.0
@@ -42,6 +43,7 @@ var arms := []
 var legs := []
 var last_punch := -1
 var guide: MeshInstance3D
+var repeating := false
 var grab_pending := false
 var release_pending := false
 @onready var rig = get_parent().get_node_or_null("Rig")
@@ -81,6 +83,7 @@ func build_plush():
 
 func clear_actions():
 	buffer.clear()
+	repeating = false
 	grab_pending = false
 	aiming = false
 	release_pending = false
@@ -93,8 +96,10 @@ func _input(event):
 	for action in ActionBuffer.ORDER:
 		if event.is_action_pressed(action):
 			buffer.push(action)
-	if event.is_action_released("attack_primary") and held:
-		release_pending = true
+	if event.is_action_released("attack_primary"):
+		repeating = false
+		if held:
+			release_pending = true
 
 func nearest_tanker():
 	var nearest = null
@@ -152,7 +157,10 @@ func _physics_process(delta):
 				held.grab($Hands)
 				rig.centering = true
 		grab_pending = false
-		match buffer.consume():
+		var action = buffer.consume()
+		if action=="" and repeating and Input.is_action_pressed("attack_primary") and not held and is_on_floor():
+			action = "attack_primary"
+		match action:
 			"jump":
 				if active_harpoons:
 					struggle += 1
@@ -166,6 +174,7 @@ func _physics_process(delta):
 					aiming = true
 					rotation.y = rig.rotation.y+rig.extra_yaw
 				else:
+					repeating = Input.is_action_pressed("attack_primary")
 					strike(false)
 			"attack_heavy":
 				if not held:
@@ -181,13 +190,17 @@ func _physics_process(delta):
 	move_and_slide()
 	position.x = clampf(position.x,-DemoConfig.LIMIT,DemoConfig.LIMIT)
 	position.z = clampf(position.z,-DemoConfig.LIMIT,DemoConfig.LIMIT)
-	if is_on_floor():
+	if not is_on_floor():
+		airtime += delta
+	else:
 		if diving:
 			diving = false
 			slam.blast(DemoConfig.SLAM.damage)
 			HitFeedback.hitstop(DemoConfig.SLAM.stop,DemoConfig.SLAM.trauma)
-			cooldown = 0.46
+			cooldown = maxf(DemoConfig.SLAM_RECOVERY,DemoConfig.SLAM_CYCLE-airtime)
+			last_punch = -1
 			squash = 0.36
+		airtime = 0.0
 		for hit in feet.targets():
 			if hit.collider.is_in_group("street"):
 				hit.collider.crush()
@@ -202,8 +215,8 @@ func _physics_process(delta):
 func strike(sweep):
 	var n = 2 if sweep else combo
 	last_punch = n
-	cooldown = 0.46 if n==2 else 0.29
-	chain_time = 1.0
+	cooldown = DemoConfig.SWEEP_RECOVERY if sweep else DemoConfig.PUNCH_RECOVERY[n]
+	chain_time = cooldown+0.65
 	combo = (n+1)%3
 	squash = 0.14
 	var touched = {}
@@ -231,7 +244,8 @@ func animate(delta,motion):
 		var swing = sin(stride+i*PI)*motion
 		legs[i].position.z = -3+swing*5
 		legs[i].position.y = 5.5+maxf(0,swing)*3
-		var reach = clampf(cooldown*4,0,1) if last_punch in [2,i] else 0.0
+		var recovery = DemoConfig.PUNCH_RECOVERY[last_punch]
+		var reach = clampf((cooldown-recovery+0.32)*5,0,1) if last_punch in [2,i] else 0.0
 		if held:
 			reach = 0.8
 		arms[i].position = Vector3((i*2-1)*(15-6*reach),28,-swing*3-15*reach)
@@ -249,6 +263,7 @@ func attach(car):
 	if shield>0 or finished or car in harpoons or active_harpoons>=DemoConfig.HARPOON.limit:
 		return false
 	harpoons.append(car)
+	EventBus.trial_event.emit("hooked")
 	if held:
 		drop_tank()
 	return true
@@ -259,7 +274,7 @@ func detach(car):
 	harpoons.erase(car)
 	struggle = 0
 	if is_instance_valid(car):
-		car.cooldown = 3.0
+		car.cooldown = 11.0
 		car.beam.hide()
 
 func clear_all_harpoons():

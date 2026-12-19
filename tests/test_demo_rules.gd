@@ -5,7 +5,7 @@ var feedback
 var field
 
 func _initialize():
-	run(["accounting","tanker","debris","hitstop","actions","play","throw_and_jump","stress","close_camera","patrols","controls","grapple","cotton","verdict","restart_rounds"])
+	run(["accounting","tanker","debris","hitstop","actions","play","throw_and_jump","stress","close_camera","patrols","controls","grapple","cotton","verdict","restart_rounds","reinforcement","clock_and_input"])
 
 func building(pos,shop=false):
 	var b = load("res://scenes/buildings/destructible_building.tscn").instantiate()
@@ -360,7 +360,33 @@ func grapple():
 	check(building_hit!=null,"TC-11 anchor")
 	for i in 70:
 		await physics_frame
-	check(not p.rope.active and building_hit.hp.min()==20 and p.position.z> -12,"TC-11 impact 220")
+	check(not p.rope.active and building_hit.hp.min()==0 and p.position.z> -12,"TC-11 shop impact")
+	game.free()
+	game = new_game()
+	p = game.get_node("Kaiju")
+	# Check both receivers on the same path without changing the collision geometry.
+	for b in get_nodes_in_group("buildings"):
+		b.free()
+	game.get_node("Rig").rotation.y = 0
+	var tower = load("res://scenes/buildings/destructible_building.tscn").instantiate()
+	tower.position = Vector3(37,0,-39)
+	game.get_node("CBD").add_child(tower)
+	await physics_frame
+	tap("gadget_rope")
+	for i in 60:
+		await physics_frame
+	check(not p.rope.active and tower.hp.min()==20 and p.position.z> -12,"TC-11 exposed tower impact 220")
+	tower.free()
+	p.position = Vector3(37,0.1,3)
+	tower = load("res://scenes/buildings/destructible_building.tscn").instantiate()
+	tower.reinforced = true
+	tower.position = Vector3(37,0,-39)
+	game.get_node("CBD").add_child(tower)
+	await physics_frame
+	tap("gadget_rope")
+	for i in 60:
+		await physics_frame
+	check(not p.rope.active and tower.floor_hp.min()==tower.floor_strength-220 and p.position.z> -12,"TC-11 reinforced impact 220")
 	game.free()
 	game = new_game()
 	p = game.get_node("Kaiju")
@@ -453,5 +479,62 @@ func restart_rounds():
 		check(elapsed<1500 and not paused and game.get_node("Kaiju").active_harpoons==0 and get_nodes_in_group("security").is_empty(),"PV-02 restart")
 		counts.append(game.find_children("*","",true,false).size())
 	check(counts.min()==counts.max(),"PV-02 stable node count")
+	game.free()
+	return true
+
+
+func reinforcement():
+	var game = new_game()
+	var p = game.get_node("Kaiju")
+	var tower
+	var towers = 0
+	var protected_count = 0
+	for b in get_nodes_in_group("buildings"):
+		if b.profile.pillars==6:
+			towers += 1
+		if b.protected_floors():
+			protected_count += 1
+		if b.position==Vector3(104,0,-39):
+			tower = b
+	check(towers==6 and protected_count==11,"six towers and one starter")
+	p.position = Vector3(104,0.1,-10)
+	await physics_frame
+	await physics_frame
+	var hitbox = p.slam
+	var score_node = game.get_node("Score")
+	hitbox.blast(320)
+	check(tower.floor_hp[3]==tower.floor_strength-320 and tower.hp.min()==240,"one shock per building")
+	check(tower.scored_usd==2700000 and score_node.current_usd>=2700000,"first shock glass credit")
+	for i in 15:
+		hitbox.blast(320)
+	check(tower.hp.min()==240 and not tower.protected_floors() and tower.scored_usd==9000000,"no same-wave pass through")
+	hitbox.blast(320)
+	check(tower.state==tower.State.COLLAPSING and tower.scored_usd==18000000,"exposed columns and full credit")
+	game.free()
+	return true
+
+func clock_and_input():
+	var game = new_game()
+	var p = game.get_node("Kaiju")
+	await physics_frame
+	game.set_pause(true)
+	var frozen = game.elapsed_ms()
+	await real_delay(80)
+	check(game.elapsed_ms()==frozen,"pause excluded from duration")
+	game.set_pause(false)
+	check(game.elapsed_ms()-frozen<25,"resume clock")
+	var expected = {"move_forward":KEY_W,"move_left":KEY_A,"move_back":KEY_S,"move_right":KEY_D,"jump":KEY_SPACE,"gadget_rope":KEY_Q,"gadget_use":KEY_E,"interact_grab":KEY_F}
+	for action in expected:
+		var physical = InputEventKey.new()
+		physical.physical_keycode = expected[action]
+		physical.pressed = true
+		check(physical.is_action_pressed(action),"PV-05 "+action)
+	press("attack_primary")
+	await create_timer(1.65).timeout
+	check(p.last_punch==2 and p.get_node("Capsule").scale==Vector3.ONE,"held combo, stable capsule")
+	game.set_pause(true)
+	game.set_pause(false)
+	check(not p.repeating,"no auto attack on resume")
+	press("attack_primary",false)
 	game.free()
 	return true

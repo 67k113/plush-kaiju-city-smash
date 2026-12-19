@@ -20,12 +20,13 @@ $override = Join-Path $project 'override.cfg'
 $temporary = $false
 try {
 $cases = @('import','check_3d_scene','test_demo_rules')
-if ($PlayRound) { $cases += 'play_round' }
+if ($PlayRound) { $cases += @('rush','mixed') }
 if ($Render) { $cases += 'render_play' }
 foreach ($test in $cases) {
     $arguments = @('--headless','--path', $project)
     if ($test -eq 'render_play') { $arguments = @('--windowed','--resolution','1280x720','--path',$project) }
-    if ($test -eq 'import') { $arguments += '--import' }
+    if ($test -in 'rush','mixed') { $arguments += @('--script','res://tests/play_round.gd','--',$test) }
+    elseif ($test -eq 'import') { $arguments += '--import' }
     else { $arguments += @('--script',"res://tests/$test.gd") }
     $out = "$logs\$test.log"
     $err = "$logs\$test.err.log"
@@ -48,7 +49,7 @@ foreach ($test in $cases) {
     $process = [Diagnostics.Process]::Start($start)
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()
-    $timeout = if ($test -eq 'play_round') { 140000 } else { 90000 }
+    $timeout = if ($test -in 'rush','mixed') { 310000 } else { 90000 }
     if (!$process.WaitForExit($timeout)) { $process.Kill(); throw "$test timeout" }
     [IO.File]::WriteAllText($out,$stdout.Result)
     [IO.File]::WriteAllText($err,$stderr.Result)

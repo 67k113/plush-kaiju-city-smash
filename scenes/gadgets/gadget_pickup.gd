@@ -24,4 +24,5 @@ func collect(player):
 	spent = true
 	player.hp = minf(DemoConfig.MAX_HP,player.hp+ITEM.get_meta("heal"))
 	player.fluff()
+	EventBus.trial_event.emit("cotton")
 	queue_free()

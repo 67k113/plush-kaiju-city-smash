@@ -2,6 +2,9 @@ extends Node3D
 
 enum State { INTACT, GLASS_BROKEN, FLOORS_DAMAGED, COLLAPSING, RUIN }
 @export var profile: Resource = preload("res://data/buildings/tower.tres")
+@export var reinforced := false
+var floor_strength := 120
+var bands := []
 var state := State.INTACT
 var scored_usd := 0
 var pillars := []
@@ -28,6 +31,9 @@ func body(label, size, pos):
 func _ready():
 	add_to_group("buildings")
 	var w: float = profile.width
+	if reinforced:
+		floor_strength = DemoConfig.FLOOR_STRENGTH.tower if profile.pillars==6 else DemoConfig.FLOOR_STRENGTH.shop
+		floor_hp.fill(floor_strength)
 	var h: float = profile.height
 	var anchor := Marker3D.new()
 	anchor.name = "RoofAnchor"
@@ -56,6 +62,9 @@ func _ready():
 		MeshFactory.box(f,Vector3(w-3,segment-1,w-3),Vector3.ZERO,steel)
 		MeshFactory.box(f,Vector3(w,1,w),Vector3.UP*(segment-1)/2,trim)
 		floors.append(f)
+		if reinforced:
+			var band = MeshFactory.box(f,Vector3(w+0.8,2.0,w+0.8),Vector3.DOWN*(segment-2)/2,Color("ffa63b"))
+			bands.append(band)
 	MeshFactory.box(shell,Vector3(w+0.2,h-12,w+0.2),Vector3.UP*(h+12)/2,profile.facade)
 	for i in profile.stories:
 		var tint = trim if i%5==0 else steel
@@ -101,19 +110,33 @@ func punch(point: Vector3, damage: int, direction: Vector3):
 	if state == State.INTACT:
 		shatter()
 		return
-	for i in floors.size():
-		if floor_hp[i] > 0:
-			floor_hp[i] -= damage
-			if floor_hp[i] <= 0:
-				state = State.FLOORS_DAMAGED
-				floors[i].hide()
-				floors[i].collision_layer = 0
-				floors[i].collision_mask = 0
-				award(profile.total_usd*35/400)
-			return
+	if absorb(damage):
+		return
 	var closest = nearest_support(point)
 	if closest>=0:
 		hit_pillar(closest,damage,direction)
+
+func protected_floors():
+	return reinforced and floor_hp[0]>0
+
+# Break top down, keeping the lower collision and support line intact.
+func absorb(damage):
+	for i in range(floors.size()-1,-1,-1):
+		if floor_hp[i]<=0:
+			continue
+		floor_hp[i] = maxi(0,floor_hp[i]-damage)
+		if reinforced:
+			var ratio = float(floor_hp[i])/floor_strength
+			bands[i].material_override.albedo_color = Color("ed462c").lerp(Color("ffa63b"),ratio)
+			floors[i].get_child(1).material_override.albedo_color = Color("a95239").lerp(Color("344557"),ratio)
+		if floor_hp[i]==0:
+			state = State.FLOORS_DAMAGED
+			floors[i].hide()
+			floors[i].collision_layer = 0
+			floors[i].collision_mask = 0
+			award(profile.total_usd*35/400)
+		return true
+	return false
 
 func nearest_support(point):
 	var closest = -1
@@ -170,7 +193,11 @@ func _physics_process(delta):
 		for part in envelope.get_overlapping_bodies():
 			var other = part.get_parent()
 			if other.is_in_group("buildings") and part in other.pillars:
-				other.hit_pillar(other.pillars.find(part),DemoConfig.DOMINO,fall)
+				if other.protected_floors():
+					other.shatter()
+					other.absorb(DemoConfig.DOMINO)
+				else:
+					other.hit_pillar(other.pillars.find(part),DemoConfig.DOMINO,fall)
 		envelope.monitoring = false
 	if elapsed >= DemoConfig.SETTLE:
 		state = State.RUIN

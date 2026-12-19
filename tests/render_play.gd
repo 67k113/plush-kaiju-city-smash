@@ -50,11 +50,16 @@ func opening():
 		var elapsed_retry = Time.get_ticks_msec()-start_retry
 		print("TEST graphical restart ",elapsed_retry,"ms")
 		check(elapsed_retry<1500 and game.state==game.State.PLAYING,"rendered restart")
+	game.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(paused and Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"PV-05 focus loss releases mouse")
+	game.set_pause(false)
+	check(Input.mouse_mode==Input.MOUSE_MODE_CAPTURED,"PV-05 resume")
 	var player = game.get_node("Kaiju")
 	player.position = Vector3(37,0.1,-10)
 	game.get_node("Rig").rotation.y = PI
 	await create_timer(0.35).timeout
 	await capture("wall")
+	check(player.get_node("VisualPivot").visible and game.get_node("Rig/Arm").get_hit_length()>20,"PV-06 wall framing")
 	player.position = Vector3(37,0.1,3)
 	game.get_node("Rig").rotation.y = 0.32
 	var d = game.get_node("Security")
@@ -63,6 +68,8 @@ func opening():
 	d.spawn(2,Vector3(150,0,0))
 	await create_timer(0.65).timeout
 	await capture("patrol")
+	check(game.get_node("HUD").warning.visible and not game.get_node("HUD").warning.text.is_empty(),"PV-06 missile lock")
+	check(game.get_node("HUD").marker.visible,"PV-06 roof marker")
 	check(player.active_harpoons>0,"anchor attached")
 	var key = InputEventKey.new()
 	key.physical_keycode = KEY_Q

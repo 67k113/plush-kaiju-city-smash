@@ -1,0 +1,30 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.312 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4050 Laptop GPU
+
+TEST mixed time 00:00 HP 1000 USD 0
+TEST round 0.0s star 0 HP 1000
+TEST collapse 5.267 (37.0, 0.0, -34.0) USD 6500000
+TEST mixed time 00:16 HP 1000 USD 11625000
+TEST mixed time 00:32 HP 1000 USD 14775000
+TEST collapse 37.331 (104.0, 0.0, -39.0) USD 25350000
+TEST round 34.9s star 1 HP 1000
+TEST mixed time 00:48 HP 973 USD 29162500
+TEST collapse 63.608 (97.0, 0.0, -107.0) USD 34350000
+TEST mixed time 01:04 HP 970 USD 34350000
+TEST focus lost, resume via Escape
+TEST mixed time 01:19 HP 925 USD 42125000
+TEST mixed time 01:35 HP 899 USD 46075000
+TEST collapse 101.789 (-37.0, 0.0, -39.0) USD 57450000
+TEST round 95.8s star 2 HP 899
+TEST mixed time 01:51 HP 868 USD 61962500
+TEST collapse 115.972 (-104.0, 0.0, -39.0) USD 66350000
+TEST mixed time 02:07 HP 804 USD 71525000
+TEST mixed time 02:23 HP 714 USD 77050000
+TEST collapse 143.987 (-97.0, 0.0, -107.0) USD 86050000
+TEST round 135.3s star 3 HP 714
+TEST mixed time 02:39 HP 496 USD 89493750
+TEST collapse 171.32 (-104.0, 0.0, 39.0) USD 95250000
+TEST mixed time 02:55 HP 390 USD 96225000
+TEST wall 188.035s round 177.1s USD 100331250 HP 296 peak 8 used_escape true
+TEST timings mixed first_ms 5268 stars_ms [37332, 101782, 143980] finish_ms 188012
+PASS 5 checks

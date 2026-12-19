@@ -38,6 +38,8 @@ func fire(forward):
 		return false
 	charges -= 1
 	player.drop_tank()
+	if player.active_harpoons:
+		EventBus.trial_event.emit("q_escape")
 	player.clear_all_harpoons()
 	player.shield = CFG.shield
 	player.stun = 0
@@ -96,7 +98,9 @@ func tick(delta):
 				var b = collider.get_parent()
 				b.shatter()
 				var index = b.nearest_support(player.position)
-				if index>=0:
+				if b.protected_floors():
+					b.absorb(CFG.damage)
+				elif index>=0:
 					b.hit_pillar(index,CFG.damage,-player.basis.z)
 				HitFeedback.hitstop(0.06,0.45)
 			player.move_and_collide(player.basis.z*3)

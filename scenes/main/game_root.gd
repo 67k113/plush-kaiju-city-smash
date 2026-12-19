@@ -10,6 +10,40 @@ var state := State.PLAYING
 var rng := RandomNumberGenerator.new()
 var ending := 0.0
 var restarting := false
+var trial: FileAccess
+var started_ms := 0
+var pause_ms := 0
+var first_ms := -1
+var finish_ms := -1
+var star_ms := [-1,-1,-1]
+
+func elapsed_ms():
+	if finish_ms>=0:
+		return finish_ms
+	return (pause_ms if pause_ms else Time.get_ticks_msec())-started_ms
+
+func clock_text():
+	var seconds = elapsed_ms()/1000
+	return "%02d:%02d"%[seconds/60,seconds%60]
+
+func record_event(event):
+	if trial:
+		trial.store_csv_line(PackedStringArray([str(elapsed_ms()),event,str($Score.current_usd),str(ceili($Kaiju.hp))]))
+		trial.flush()
+
+func reset_clock():
+	started_ms = Time.get_ticks_msec()
+	pause_ms = 0
+	first_ms = -1
+	finish_ms = -1
+	star_ms.fill(-1)
+
+func track_score(usd,_amount):
+	for i in 3:
+		if star_ms[i]<0 and usd*100>=DemoConfig.POLICE.thresholds[i+1]*DemoConfig.GOAL:
+			star_ms[i] = elapsed_ms()
+			record_event("star_%d"%(i+1))
+
 
 func _ready():
 	process_mode = PROCESS_MODE_ALWAYS
@@ -17,12 +51,24 @@ func _ready():
 	for child in get_children():
 		child.process_mode = PROCESS_MODE_PAUSABLE
 	$HUD.process_mode = PROCESS_MODE_ALWAYS
+	if OS.get_cmdline_user_args().has("trial"):
+		var path = "res://.verify/field-%d.csv"%int(Time.get_unix_time_from_system()*1000)
+		trial = FileAccess.open(path,FileAccess.WRITE)
+		if trial:
+			trial.store_line("elapsed_ms,event,usd,hp")
+			EventBus.trial_event.connect(record_event)
+	reset_clock()
+	record_event("blind_start" if $HUD.blind else "start")
+	EventBus.score_changed.connect(track_score)
 	EventBus.shop_ruined.connect(drop_cotton)
 	EventBus.collapsed.connect(collapse_feedback)
 	set_pause(false)
 
 func collapse_feedback(_pos,_dir):
 	if state==State.PLAYING:
+		if first_ms<0:
+			first_ms = elapsed_ms()
+			record_event("first_collapse")
 		HitFeedback.hitstop(0.11,0.9)
 
 func drop_cotton(at):
@@ -41,6 +87,11 @@ func _notification(what):
 		set_pause(true)
 
 func set_pause(value):
+	if value and not pause_ms:
+		pause_ms = Time.get_ticks_msec()
+	elif not value and pause_ms:
+		started_ms += Time.get_ticks_msec()-pause_ms
+		pause_ms = 0
 	get_tree().paused = value
 	$Kaiju.clear_actions()
 	$HUD.pause_panel.visible = value
@@ -68,6 +119,8 @@ func resolve():
 	if not won and p.hp>0:
 		return
 	state = State.STAGE_CLEARED if won else State.CAPTURED
+	finish_ms = elapsed_ms()
+	record_event("win" if won else "captured")
 	$Score.locked = true
 	p.finished = true
 	p.shield = INF
@@ -104,6 +157,7 @@ func restart():
 		call_deferred("reset_round")
 
 func reset_round():
+	record_event("restart")
 	HitFeedback.reset()
 	for node in [$Security,$Rig,$Kaiju,$CBD]:
 		node.free()
@@ -121,6 +175,8 @@ func reset_round():
 		node.process_mode = PROCESS_MODE_PAUSABLE
 		add_child(node)
 	player.rig = rig
+	reset_clock()
+	record_event("start")
 	$HUD.reset()
 	set_pause(false)
 	restarting = false

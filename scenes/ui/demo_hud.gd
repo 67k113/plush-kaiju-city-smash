@@ -1,5 +1,11 @@
 extends CanvasLayer
 
+var blind := OS.get_cmdline_user_args().has("blind")
+var watch: Label
+var target_info: Label
+var stability: ColorRect
+var warning: Label
+var marker: Label
 var health: Label
 var hp_bar: ColorRect
 var hp_frame: ColorRect
@@ -44,10 +50,20 @@ func _ready():
 	panel(Vector2(608,99),Vector2(704,10),Color("465166"))
 	bar = panel(Vector2(608,99),Vector2(0,10),gold)
 	gain = label_at(Vector2(840,140),"",30,gold)
-	panel(Vector2(36,956),Vector2(752,88),navy)
-	label_at(Vector2(58,968),"WASD  移动     左键  连拳     空格  跳跃     空中右键  肚皮拍",24)
-	label_at(Vector2(58,1005),"F  抓油罐车     中键  镜头回正     Esc  暂停 / 重开",22,gold)
+	panel(Vector2(1352,30),Vector2(125,96),navy)
+	watch = label_at(Vector2(1365,52),"00:00",30)
+	target_info = label_at(Vector2(36,139),"",24)
+	stability = panel(Vector2(38,180),Vector2(0,7),gold)
+	warning = label_at(Vector2(0,788),"",32,Color("ff6352"))
+	warning.size.x = 1920
+	warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	marker = label_at(Vector2.ZERO,"◇ Q",27,gold)
+	if not blind:
+		panel(Vector2(36,956),Vector2(752,88),navy)
+		label_at(Vector2(58,968),"WASD  移动     按住左键  连拳     空格  跳跃     空中右键  肚皮拍",24)
+		label_at(Vector2(58,1005),"F  抓油罐车     中键  镜头回正     Esc  暂停 / 重开",22,gold)
 	hint = label_at(Vector2(0,845),"",30,gold)
+	hint.visible = not blind
 	hint.size.x = 1920
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	EventBus.score_changed.connect(refresh)
@@ -58,6 +74,7 @@ func _ready():
 	stars = label_at(Vector2(1515,51),"",30,gold)
 	panel(Vector2(36,878),Vector2(490,65),navy)
 	charge = label_at(Vector2(58,893),"",25,gold)
+	charge.visible = not blind
 	pause_panel = panel(Vector2.ZERO,Vector2(1920,1080),Color("091126cc"))
 	for i in 2:
 		var button := Button.new()
@@ -89,6 +106,7 @@ func _ready():
 func result(won,score):
 	overlay.get_node("Heading").text = "拆城成功！" if won else "被治安队成功收容！"
 	overlay.get_node("Bill").text = "城市损失   USD  %s\n其中治安车   USD  %s\n剩余棉花   %d / 1,000"%[money(score.current_usd),money(score.security_scored_usd),ceili(get_parent().get_node("Kaiju").hp)]
+	overlay.get_node("Bill").text += "    用时 "+get_parent().clock_text()
 	overlay.show()
 	overlay.get_node("Retry").grab_focus()
 
@@ -111,6 +129,8 @@ func refresh(value,amount):
 
 func _process(_delta):
 	var player = get_parent().get_node("Kaiju")
+	watch.text = get_parent().clock_text()
+	update_targets(player)
 	var star = get_parent().get_node("Security").wanted_star
 	stars.text = "通缉   "+"★".repeat(star)+"☆".repeat(3-star)
 	if get_parent().get_node("Score").security_scored_usd>=DemoConfig.POLICE.cap:
@@ -137,3 +157,42 @@ func money(value):
 	for i in range(digits.length()-3,0,-3):
 		digits = digits.insert(i,",")
 	return digits
+
+
+func update_targets(player):
+	target_info.text = ""
+	stability.size.x = 0
+	warning.text = ""
+	marker.hide()
+	if player.finished:
+		return
+	var closest = 52.0
+	var target = null
+	for b in get_tree().get_nodes_in_group("buildings"):
+		var d = (b.position-player.position).slide(Vector3.UP).length()
+		if d<closest:
+			closest = d
+			target = b
+	if target and target.state!=target.State.INTACT:
+		if target.protected_floors():
+			var remaining = target.floor_hp.reduce(func(a,b): return a+b)
+			var sections = 4-target.floor_hp.count(0)
+			target_info.text = "加固楼层   %d / 4"%sections
+			stability.size.x = 320.0*remaining/(4*target.floor_strength)
+		else:
+			target_info.text = "已断柱   %d / %d"%[target.hp.count(0),target.hp.size()/2]
+	for rocket in get_tree().get_nodes_in_group("missiles"):
+		if (rocket.locked_ground_pos-player.position).slide(Vector3.UP).length()<=9:
+			warning.text = "导弹锁定   立即离开红圈"
+			break
+	if not blind and player.rope.charges and not player.rope.active:
+		var rig = player.rig
+		var anchor = player.rope.select_anchor(Vector3.FORWARD.rotated(Vector3.UP,rig.rotation.y+rig.extra_yaw))
+		var camera = rig.get_node("Arm/Camera")
+		if anchor and not camera.is_position_behind(anchor.global_position):
+			var point = camera.unproject_position(anchor.global_position)
+			marker.position = Vector2(clampf(point.x-26,20,1810),clampf(point.y-42,184,780))
+			var head = camera.unproject_position(player.position+Vector3.UP*49)
+			if head.distance_to(point)<105:
+				marker.position.y = maxf(182,head.y-165)
+			marker.show()

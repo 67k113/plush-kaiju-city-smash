@@ -24,7 +24,13 @@ func blast(damage: int):
 		var part = hit.collider
 		var b = part.get_parent()
 		if b.is_in_group("buildings"):
+			if touched.has(b):
+				continue
 			b.shatter()
+			if b.protected_floors():
+				touched[b] = true
+				b.absorb(damage)
+				continue
 			if part in b.pillars and global_position.distance_to(part.global_position)<=get_child(0).shape.radius:
 				b.hit_pillar(b.pillars.find(part),damage,b.global_position-global_position)
 		elif part.is_in_group("street"):

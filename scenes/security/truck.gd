@@ -5,6 +5,7 @@ var hp: int
 var beam: MeshInstance3D
 var cooldown := 0.0
 var dead := false
+var jet_time := 0.0
 var steering := Vector3.ZERO
 var next_turn := 0.0
 @onready var director = get_parent()
@@ -64,22 +65,30 @@ func _physics_process(delta):
 	if kind==2:
 		if d<90 or d>160 or maxf(abs(position.x),abs(position.z))<140:
 			drive(director.roads.launch_site(position,goal),delta)
-		elif cooldown<=0:
+		elif cooldown<=0 and director.next_missile<=0:
+			director.next_missile = 5.5
 			var missile = preload("res://scenes/security/missile.gd").new()
 			missile.locked_ground_pos = goal
 			missile.origin = position+Vector3.UP*6
 			director.add_child(missile)
-			cooldown = 6
+			cooldown = 11
 		return
 	var attached = self in player.harpoons
 	if not attached and (d>[45,55][kind] or blocked(goal)):
 		drive(goal,delta)
 		return
 	if kind==0:
-		player.spray(delta)
-	elif not attached:
-		if cooldown>0 or not player.attach(self):
+		if cooldown>0:
 			return
+		player.spray(delta)
+		jet_time += delta
+		if jet_time>=1.6:
+			jet_time = 0
+			cooldown = 5.4
+	elif not attached:
+		if cooldown>0 or director.next_anchor>0 or not player.attach(self):
+			return
+		director.next_anchor = 3.5
 	if kind==1 and self not in player.harpoons:
 		return
 	var start = position+Vector3.UP*5

@@ -17,8 +17,13 @@ func _ready():
 				lots = [Vector2(37,111),Vector2(104,39),Vector2(104,105)]
 			for i in 3:
 				var building = preload("res://scenes/buildings/destructible_building.tscn").instantiate()
-				if i==1 or (i==2 and sx*sz<0):
+				var start_block = sx==1 and sz==-1
+				var starter = start_block and i==0
+				if starter or (i==1 and not start_block) or (i==2 and sx*sz<0):
 					building.profile = preload("res://data/buildings/shop.tres")
+				building.reinforced = not starter
+				if starter:
+					lots[0].y = 34
 				var x = lots[i].x*sx
 				var z = lots[i].y*sz
 				MeshFactory.box(self,Vector3(45,0.5,45),Vector3(x,0,z),curb)
