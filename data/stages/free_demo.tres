@@ -1,0 +1,9 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://data/stages/stage_profile.gd" id="stage"]
+[ext_resource type="PackedScene" path="res://scenes/main/cbd_arena.tscn" id="arena"]
+
+[resource]
+script = ExtResource("stage")
+arena_scene = ExtResource("arena")
+id = -1

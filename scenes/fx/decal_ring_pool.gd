@@ -19,6 +19,7 @@ func _ready():
 	for i in LIMIT:
 		var mark = Decal.new()
 		mark.texture_albedo = stamp
+		mark.cull_mask = preload("res://scenes/fx/ground_contact.gd").ROAD
 		mark.size = Vector3(12,1.6,17)
 		mark.hide()
 		add_child(mark)

@@ -1,7 +1,7 @@
 extends SceneTree
 
 func _initialize():
-	var file = FileAccess.open("res://build/windows/Godot-Licenses.txt",FileAccess.WRITE)
+	var file = FileAccess.open("res://build/windows-v3/Godot-Licenses.txt",FileAccess.WRITE)
 	file.store_line(Engine.get_license_text())
 	for component in Engine.get_copyright_info():
 		file.store_line("\n"+component.name)

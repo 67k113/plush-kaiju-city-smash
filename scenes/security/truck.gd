@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
 @export var kind := 0
+const HULL := Vector3(9,9,16)
+var signals = preload("res://scenes/security/patrol_signals.gd").new()
 var hp: int
 var beam: MeshInstance3D
 var cooldown := 0.0
@@ -14,10 +16,9 @@ var next_turn := 0.0
 
 func _ready():
 	add_to_group("security")
-	AudioManager.cue("siren")
 	hp = [DemoConfig.WATER.hp,DemoConfig.HARPOON.hp,DemoConfig.MISSILE.hp][kind]
 	motion_mode = MOTION_MODE_FLOATING
-	MeshFactory.solid(self,Vector3(5,5,9),Vector3.UP*2.7)
+	MeshFactory.solid(self,HULL,Vector3.UP*HULL.y*.5)
 	var tint = [Color.CYAN,Color.ORANGE_RED,Color.LIME_GREEN][kind]
 	var id = ["water_cannon_truck","harpoon_winch_truck","sam_missile_truck"][kind]
 	var model = MeshFactory.asset(self,"vehicles/"+id)
@@ -25,7 +26,7 @@ func _ready():
 		for housing in model.find_children("*","MeshInstance3D",true,false):
 			if housing.name.begins_with("Beacon"):
 				var lamp = StandardMaterial3D.new()
-				lamp.albedo_color = Color("ff061a") if housing.name=="BeaconRed" else Color("0070ff")
+				lamp.albedo_color = signals.RED if housing.name=="BeaconRed" else signals.BLUE
 				lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 				lamp.emission_enabled = true
 				lamp.emission = lamp.albedo_color
@@ -48,14 +49,11 @@ func _ready():
 				MeshFactory.box(self,Vector3(1.4,2.4,2.4),Vector3(2.4*s,1.2,z),Color("141622"),true)
 		var gun = MeshFactory.box(self,Vector3(2,2,7 if kind==2 else 4),Vector3(0,5.5,2),tint)
 		gun.rotation.x = 0.85 if kind==2 else 0.35
+	signals.name = "PatrolSignals"
+	add_child(signals)
 	beam = MeshFactory.box(self,Vector3.ONE,Vector3.ZERO,tint)
 	beam.top_level = true
 	beam.hide()
-
-func _process(_delta):
-	var blink = int(Time.get_ticks_msec()/240)%2
-	for i in beacons.size():
-		beacons[i].emission_energy_multiplier = 4.0 if blink==i else 0.05
 
 func blocked(point):
 	var ray = PhysicsRayQueryParameters3D.create(position+Vector3.UP*4,point+Vector3.UP*4,4)
@@ -67,15 +65,15 @@ func drive(goal,delta):
 		next_turn = 0.18
 		var waypoint = director.roads.turn_at(position,goal) if blocked(goal) else goal
 		steering = position.direction_to(waypoint)
-		if blocked(position+steering*11):
+		if blocked(position+steering*15):
 			var side = steering.cross(Vector3.UP)
-			steering = side if not blocked(position+side*10) else -side
+			steering = side if not blocked(position+side*14) else -side
 	var push = Vector3.ZERO
 	for other in director.get_children():
 		if other!=self and other.is_in_group("security"):
 			var diff = position-other.position
-			if diff.length()<13:
-				push += diff.normalized()*(13-diff.length())/6
+			if diff.length()<20:
+				push += diff.normalized()*(20-diff.length())/9
 	velocity = (steering+push).limit_length()*25
 	if velocity.length()>0.01:
 		rotation.y = atan2(-velocity.x,-velocity.z)
@@ -94,17 +92,33 @@ func launch(origin,damage):
 	beam.hide()
 	take_damage(damage)
 
+func sunk():
+	if not director.stage.coastal or position.x<=194.: return false
+	director.get_parent().get_node("CBD").splash(position,true)
+	if not dead:
+		dead = true
+		stop()
+		remove_from_group("security")
+		director.score.security_kill()
+	collision_layer = 0
+	hide()
+	queue_free()
+	return true
+
 func _physics_process(delta):
+	if sunk(): return
 	if flight>0:
 		flight = maxf(0,flight-delta)
 		velocity.y -= 90*delta
 		if dead:
 			position += velocity*delta
+			if sunk(): return
 			rotation.z += delta*8
 			if flight<=0:
 				explode()
 		else:
 			move_and_slide()
+			if sunk(): return
 			if flight<=0:
 				position.y = 0
 		return
@@ -121,7 +135,7 @@ func _physics_process(delta):
 			director.next_missile = 5.5
 			var missile = preload("res://scenes/security/missile.gd").new()
 			missile.locked_ground_pos = goal
-			missile.origin = position+Vector3.UP*6
+			missile.origin = position+Vector3.UP*8
 			director.add_child(missile)
 			cooldown = 11
 		return
@@ -143,7 +157,7 @@ func _physics_process(delta):
 		director.next_anchor = 3.5
 	if kind==1 and self not in player.harpoons:
 		return
-	var start = position+Vector3.UP*5
+	var start = position+Vector3.UP*8
 	var end = player.position+Vector3.UP*24
 	beam.global_position = (start+end)/2
 	beam.look_at(end)
@@ -152,6 +166,7 @@ func _physics_process(delta):
 	beam.show()
 
 func stop():
+	signals.shutdown()
 	player.detach(self)
 	beam.hide()
 	set_physics_process(false)

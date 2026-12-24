@@ -1,0 +1,8 @@
+PlushKaiju.exe  104544768  582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb
+PlushKaiju.pck  87243524  cef33d7b0d6b91eabbc747eeab74fef2c2989b4369b533df3848258c492be133
+Godot-Licenses.txt  87062  14c1586c1b95093d6c3440ada1d85dee45907fe883039e379c2a9eb73ee0a3db
+README.txt  3197  dd1e6a9317fc6c082f31a95db64c0e18d950b97c84addf7775688056e4900751
+Asset-Credits.md  7818  79abfe11d353b0a3b1a46ca26dc113006ed5fcd40fc0b98ab7ff7fcbdeb0cb18
+PASS 5/5 CRC and byte comparisons
+PlushKaiju-v3-Windows-x64.zip  117448998  b026c7f21eeef86900e0fa4065722cb2b82aefaeaca0baeb2fcea43552484121
+PASS previous ZIP unchanged

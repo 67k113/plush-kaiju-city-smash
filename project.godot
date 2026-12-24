@@ -1,20 +1,24 @@
 config_version=5
 [application]
 config/name="巨萌拆城"
-run/main_scene="res://scenes/main/game_root.tscn"
+run/main_scene="res://scenes/main/app_shell.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 [autoload]
 DemoConfig="*res://autoload/demo_config.gd"
 EventBus="*res://autoload/event_bus.gd"
 HitFeedback="*res://autoload/hit_feedback.gd"
 AudioManager="*res://autoload/audio_manager.gd"
+SettingsManager="*res://autoload/settings_manager.gd"
 [display]
+window/stretch/aspect="expand"
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 [physics]
 3d/physics_engine="Jolt Physics"
 [rendering]
+anti_aliasing/quality/screen_space_aa=1
+reflections/reflection_atlas/reflection_size=256
 renderer/rendering_method="forward_plus"
 [layer_names]
 3d_physics/layer_1="world_ground"
@@ -88,4 +92,8 @@ gadget_use={
 pause_menu={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"device":-1,"keycode":0,"physical_keycode":4194305), Object(InputEventJoypadButton,"device":-1,"button_index":6)]
+}
+skip_tutorial={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"device":-1,"keycode":0,"physical_keycode":4194306), Object(InputEventJoypadButton,"device":-1,"button_index":4)]
 }

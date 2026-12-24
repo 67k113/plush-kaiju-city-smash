@@ -19,8 +19,9 @@ $setting = 'network/tls/editor_tls_certificates = "' + $pem.Replace('\','/') + '
 $override = Join-Path $project 'override.cfg'
 $temporary = $false
 try {
-$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a','test_phase_4b','test_phase_4c')
-if ($PlayRound) { $cases += @('rush','mixed') }
+$cases = @('import','check_3d_scene','test_demo_rules','test_phase_4a','test_phase_4b','test_phase_4c','test_city_detail','test_v2','test_attack_weight','test_gadget_aim','center_aim','test_contact_frames','test_view_gaze','test_ui_stack','test_tutorial_flow','test_stage1_harbor','test_district_layout','test_session_recovery')
+# -PlayRound remains accepted for existing callers. PV-04 is mandatory.
+$cases += @('rush','mixed')
 if ($Render) { $cases += @('render_play','render_models') }
 foreach ($test in $cases) {
     $arguments = @('--headless','--path', $project)
@@ -28,6 +29,7 @@ foreach ($test in $cases) {
     if ($test -in 'rush','mixed') { $arguments += @('--script','res://tests/play_round.gd','--',$test) }
     elseif ($test -eq 'import') { $arguments += '--import' }
     else { $arguments += @('--script',"res://tests/$test.gd") }
+    if ($test -eq 'test_demo_rules') { $arguments += @('--','--free-demo') }
     $out = "$logs\$test.log"
     $err = "$logs\$test.err.log"
     $start = New-Object System.Diagnostics.ProcessStartInfo

@@ -1,253 +1,410 @@
 extends Node3D
 
-enum State { INTACT, GLASS_BROKEN, FLOORS_DAMAGED, COLLAPSING, RUIN }
+signal height_changed(height: float)
+enum State { INTACT, GLASS_BROKEN, FLOORS_DAMAGED, COLLAPSING }
+const CELL_HP := 320
+const CELL_USD := 658750
+const Facade = preload("res://scenes/fx/facade.gd")
+const Upper = preload("res://scenes/buildings/upper_tower_body.gd")
 @export var profile: Resource = preload("res://data/buildings/tower.tres")
-@export var reinforced := false
-var floor_strength := 120
-var bands := []
+var easy_front := false
+var reinforced := false
 var state := State.INTACT
 var scored_usd := 0
-var pillars := []
-var hp := []
-var floors := []
-var floor_hp := [120,120,120,120]
-var chunks := []
+var tiers: int
+var rise: float
+var roof_height: float
+var anchor := Marker3D.new()
 var shell := Node3D.new()
-var elapsed := 0.0
-var fall := Vector3.FORWARD
-var frontage := Area3D.new()
-var envelope := Area3D.new()
+var cells := []
+var hp := [] # Positive = attached, zero = breached, -1 = removed with upper section.
+var cracked := []
+var tier_hp := []
+var last_cell := -1
+var top_cut := 4
+var dropped := false
+var collider_size: Vector3
+var cell_centres: Array[Vector3] = []
+var label_nodes := []
+var roof_nodes := []
+const Rooms = preload("res://scenes/buildings/room_backdrop.gd")
 
-func body(label, size, pos):
-	var part := StaticBody3D.new()
-	part.name = label
-	part.collision_layer = 4
-	part.collision_mask = 90
-	part.position = pos
-	add_child(part)
-	MeshFactory.solid(part,size,Vector3.ZERO)
-	return part
+func lightweight():
+	return not reinforced
 
 func _ready():
 	add_to_group("buildings")
-	var w: float = profile.width
-	if reinforced:
-		floor_strength = DemoConfig.FLOOR_STRENGTH.tower if profile.pillars==6 else DemoConfig.FLOOR_STRENGTH.shop
-		floor_hp.fill(floor_strength)
-	var h: float = profile.height
-	var anchor := Marker3D.new()
+	reinforced = profile.stories==35
+	tiers = 4 if reinforced else 2
+	top_cut = tiers
+	rise = profile.height/tiers
+	roof_height = profile.height
 	anchor.name = "RoofAnchor"
-	anchor.position.y = h
+	anchor.position.y = roof_height
 	add_child(anchor)
-	shell.name = "CurtainGlass"
+	shell.name = "Sectors"
 	add_child(shell)
-	var steel := Color("344557")
-	var trim := Color("d8e2e5")
-	var id = {35:"glass_tower_35f",12:"brick_shop_12f",5:"market_5f"}.get(profile.stories,"")
-	var model = MeshFactory.asset(self,"buildings/"+id)
-	var r = w * 0.39
-	for i in profile.pillars:
-		var x = lerpf(-r,r,float(i/2)/(profile.pillars/2-1))
-		var p = body("Pillar_%02d"%(i+1),Vector3(3,12,3),Vector3(x,6,r if i%2 else -r))
-		if model:
-			model.get_node("Pillar_%02d"%(i+1)).reparent(p)
-		else:
-			MeshFactory.box(p,Vector3(3,12,3),Vector3.ZERO,Color("ffab37"))
-		pillars.append(p)
-		hp.append(profile.hp)
-	# A rolling tanker strikes the facade even between two supports.
-	frontage.collision_layer = 4
-	frontage.collision_mask = 0
-	frontage.monitoring = false
-	add_child(frontage)
-	MeshFactory.solid(frontage,Vector3(w,12,w),Vector3.UP*6)
-	var segment = (h-12)/4
-	for i in 4:
-		var f = body("FloorChunk_%d"%i,Vector3(w,segment,w),Vector3(0,12+segment*(i+0.5),0))
-		if model:
-			model.get_node("FloorChunk_%d"%i).reparent(f)
-		else:
-			MeshFactory.box(f,Vector3(w-3,segment-1,w-3),Vector3.ZERO,steel)
-			MeshFactory.box(f,Vector3(w,1,w),Vector3.UP*(segment-1)/2,trim)
-		floors.append(f)
-		if reinforced:
-			var band = MeshFactory.box(f,Vector3(w+0.8,2.0,w+0.8),Vector3.DOWN*(segment-2)/2,Color("ffa63b"))
-			bands.append(band)
-	if model:
-		var facade = model.get_node("CurtainGlass")
-		preload("res://scenes/fx/facade.gd").install(facade,profile.stories)
-		facade.reparent(shell)
-	else:
-		MeshFactory.box(shell,Vector3(w+0.2,h-12,w+0.2),Vector3.UP*(h+12)/2,profile.facade)
-		for i in profile.stories:
-			var tint = trim if i%5==0 else steel
-			MeshFactory.box(shell,Vector3(w+0.5,0.55,w+0.5),Vector3.UP*(12+i*(h-12)/profile.stories),tint)
-		for k in [-1,1]:
-			for j in [-1,1]:
-				MeshFactory.box(shell,Vector3(1,h-12,1),Vector3(k*w/2,(h+12)/2,j*w/2),trim)
-		MeshFactory.box(shell,Vector3(w*0.5,3,w*0.6),Vector3.UP*(h+1.5),steel)
-	for i in 12:
-		var chunk := RigidBody3D.new()
-		chunk.freeze = true
-		chunk.visible = false
-		chunk.collision_layer = 0
-		chunk.collision_mask = 0
-		chunk.position.y = (i+0.5)*h/12
-		chunk.gravity_scale = 4
-		add_child(chunk)
-		var size = Vector3(w-1,h/12-0.3,w-1)
-		MeshFactory.solid(chunk,size,Vector3.ZERO)
-		if model:
-			var piece = floors[i/3].find_child("Fracture_%02d"%i,true,false).duplicate()
-			chunk.add_child(piece)
-			piece.position = Vector3.ZERO
-			piece.scale.y = size.y/((h-12)/12)
-		else:
-			MeshFactory.box(chunk,size,Vector3.ZERO,profile.facade.darkened(0.32))
-			MeshFactory.box(chunk,Vector3(w,0.6,w),Vector3.UP*size.y*0.4,trim)
-		chunks.append(chunk)
-	envelope.collision_layer = 0
-	envelope.collision_mask = 4
-	envelope.monitoring = false
-	add_child(envelope)
-	MeshFactory.solid(envelope,Vector3(w,12,h),Vector3(0,6,-h/2))
-	set_physics_process(false)
+	var r: float = profile.width*.5
+	collider_size = Vector3(r,rise,r)
+	var kit = MeshFactory.asset(self,"buildings/cells_%d"%int(profile.width))
+	var mat = Facade.glass(profile.stories)
+	for k in tiers:
+		tier_hp.append(4*(CELL_HP if reinforced else profile.hp))
+		for q in 4:
+			var index = k*4+q
+			var pos = Vector3((q%2-.5)*r,(k+.5)*rise,(q/2-.5)*r)
+			cell_centres.append(pos)
+			var body := StaticBody3D.new()
+			body.name = "Cell_%02d"%index
+			body.set_meta("cell",index)
+			body.set_meta("tier",k)
+			body.set_meta("qx",q%2)
+			body.set_meta("qz",q/2)
+			body.position = pos
+			body.collision_layer = 4
+			body.collision_mask = 90
+			add_child(body)
+			var shape = MeshFactory.solid(body,collider_size,Vector3.ZERO)
+			shape.name = "CellCollider"
+			var visuals := Node3D.new()
+			visuals.name = "Sector_%02d"%index
+			shell.add_child(visuals)
+			for id in ["IntactFacade","InteriorSkeleton","BrokenStump"]:
+				var mesh = kit.get_node("%s_%02d"%[id,index])
+				mesh.reparent(visuals,false)
+				mesh.name = id
+				mesh.material_override = mat
+				mesh.visible = id=="IntactFacade"
+				mesh.set_instance_shader_parameter("lot_origin",global_position)
+			cells.append({body=body,shape=shape,root=visuals,skin=visuals.get_child(0),
+				frame=visuals.get_child(1),stump=visuals.get_child(2)})
+			hp.append(CELL_HP if reinforced else profile.hp)
+			cracked.append(0.)
+	kit.free()
+	preload("res://scenes/buildings/tower_fracture.gd").prepare(int(profile.width))
+
+func remaining():
+	var count := 0
+	for value in hp:
+		if value>0:
+			count += 1
+	return count
+
+func bounds(index: int):
+	return AABB(global_position+cell_centres[index]-collider_size*.5,collider_size)
+
+func nearest_cell(point: Vector3, radius := INF):
+	var best := -1
+	var distance: float = radius*radius
+	for i in cells.size():
+		if hp[i]<=0:
+			continue
+		var d = (point-global_position-cell_centres[i]).abs()-collider_size*.5
+		var d2 = d.max(Vector3.ZERO).length_squared()
+		if d2<distance or (best<0 and d2<=distance):
+			distance = d2
+			best = i
+	return best
 
 func award(amount: int):
-	scored_usd += amount
-	EventBus.damage_scored.emit(amount)
+	if amount>0:
+		assert(scored_usd+amount<=profile.total_usd)
+		scored_usd += amount
+		EventBus.damage_scored.emit(amount)
 
-func shatter():
-	if state == State.INTACT:
-		state = State.GLASS_BROKEN
-		EventBus.effect.emit("glass",global_position+Vector3.UP*profile.height*0.57)
-		shell.hide()
-		award(profile.total_usd*15/100)
+# Keep one shared local impact history. Rank only cuts which can reach this
+# mesh, including across a storey or corner, before uploading the uniform set.
+const CUTS = [&"cut0",&"cut1",&"cut2",&"cut3",&"cut4",&"cut5",&"cut6",&"cut7"]
+var wounds: Array[Vector4] = []
 
-func lightweight():
-	return profile.pillars==4 and not reinforced
+func cuts_for(box: AABB):
+	var picked := []
+	var maximum = box.end
+	for mark in wounds:
+		var p := Vector3(mark.x,mark.y,mark.z)
+		var distance := p.distance_to(p.clamp(box.position,maximum))
+		if distance<mark.w*2.14+1.:
+			picked.append([distance-mark.w,mark])
+	if picked.size()>CUTS.size():
+		picked.sort_custom(func(a,b):return a[0]<b[0])
+		picked.resize(CUTS.size())
+	return picked
+
+func mark_mesh(mesh: MeshInstance3D, cuts: Array):
+	var previous: int = mesh.get_meta("cut_count",0)
+	for j in maxi(cuts.size(),previous):
+		mesh.set_instance_shader_parameter(CUTS[j],cuts[j][1] if j<cuts.size() else Vector4.ZERO)
+	mesh.set_meta("cut_count",cuts.size())
+
+func carve(at: Vector3, radius: float):
+	var slot := -1
+	# Widen repeated strikes at the same spot. A glancing hit elsewhere
+	# in the same structural sector leaves its own, independent scar.
+	for i in wounds.size():
+		var w := wounds[i]
+		var d := at.distance_to(Vector3(w.x,w.y,w.z))
+		if d<maxf(1.5,w.w*.5):
+			if radius<w.w: return
+			slot=i
+			break
+	var mark := Vector4(at.x,at.y,at.z,radius)
+	if slot<0:
+		wounds.append(mark)
+	else:
+		wounds[slot]=mark
+	for i in cells.size():
+		if hp[i]<0: continue
+		var cell = cells[i]
+		var box := AABB(cell_centres[i]-collider_size*.5,collider_size)
+		var cuts = cuts_for(box)
+		if cuts.is_empty(): continue
+		cell.frame.show()
+		for mesh in [cell.skin,cell.stump,cell.frame]:
+			mark_mesh(mesh,cuts)
+
+func entry_point(local: Vector3, direction: Vector3) -> Vector3:
+	var half_size: float = profile.width*.5
+	var start := local.clamp(Vector3(-half_size,0,-half_size),Vector3(half_size,roof_height,half_size))
+	if maxf(absf(start.x),absf(start.z))>=half_size-.001: return start
+	# Backtrack a deep fist contact to the first wall, even for oblique blows.
+	var back := -direction.slide(Vector3.UP).normalized()
+	if back.is_zero_approx(): return start
+	var distance := INF
+	for axis in [0,2]:
+		if absf(back[axis])>.0001:
+			distance=minf(distance,(signf(back[axis])*half_size-start[axis])/back[axis])
+	return start+back*distance
 
 func punch(point: Vector3, damage: int, direction: Vector3):
-	if state >= State.COLLAPSING:
-		return
-	if lightweight() and damage>=DemoConfig.PUNCH[0]:
-		collapse(direction)
-		return
-	if state == State.INTACT:
-		shatter()
-		return
-	if absorb(damage):
-		return
-	var closest = nearest_support(point)
-	if closest>=0:
-		hit_pillar(closest,damage,direction)
-
-func protected_floors():
-	return reinforced and floor_hp[0]>0
-
-# Break top down, keeping the lower collision and support line intact.
-func absorb(damage):
-	for i in range(floors.size()-1,-1,-1):
-		if floor_hp[i]<=0:
-			continue
-		floor_hp[i] = maxi(0,floor_hp[i]-damage)
-		if reinforced:
-			var ratio = float(floor_hp[i])/floor_strength
-			bands[i].material_override.albedo_color = Color("ed462c").lerp(Color("ffa63b"),ratio)
-			var section = floors[i].get_child(1)
-			if section is MeshInstance3D:
-				section.material_override.albedo_color = Color("a95239").lerp(Color("344557"),ratio)
-		if floor_hp[i]==0:
-			state = State.FLOORS_DAMAGED
-			floors[i].hide()
-			floors[i].collision_layer = 0
-			floors[i].collision_mask = 0
-			award(profile.total_usd*35/400)
-		return true
-	return false
-
-func nearest_support(point):
-	var closest = -1
-	var dist = INF
-	for i in hp.size():
-		var d = point.distance_squared_to(pillars[i].global_position)
-		if hp[i]>0 and d<dist:
-			dist = d
-			closest = i
-	return closest
-
-func hit_pillar(index, damage, direction):
-	if state >= State.COLLAPSING or hp[index]<=0:
-		return
-	hp[index] = maxi(0,hp[index]-damage)
+	if state==State.COLLAPSING or damage<=0: return
+	var point_on_wall := entry_point(point-global_position,direction)
+	if (point-global_position-point_on_wall).length()>16.01 and nearest_cell(point,16.01)<0: return
+	var k := clampi(floori(minf(point_on_wall.y,roof_height-.001)/rise),0,tiers-1)
+	var index := k*4+int(point_on_wall.x>=0)+2*int(point_on_wall.z>=0)
 	if hp[index]==0:
-		pillars[index].hide()
-		pillars[index].collision_layer = 0
-		pillars[index].collision_mask = 0
-		if hp.count(0)*2 >= hp.size():
-			collapse(direction)
+		# A punch through an existing opening chips its lip. Never charge a
+		# different support just because its collision shape was still active.
+		var reach: float = profile.width*.305
+		for w in wounds:
+			if point_on_wall.distance_to(Vector3(w.x,w.y,w.z))<w.w*.5:
+				reach=maxf(reach,minf(w.w+1.45,profile.width*.44))
+		carve(point_on_wall,reach)
+		preload("res://scenes/fx/spall.gd").burst(get_parent(),global_position+point_on_wall,-direction,reach*.37,false)
+		EventBus.building_burst.emit(global_position+point_on_wall,-direction,reach*.52,false)
+	elif hp[index]>0:
+		hit_cell(index,global_position+point_on_wall,damage,direction,lightweight() and damage>=DemoConfig.PUNCH[0])
 
-func collapse(direction):
-	if state>=State.COLLAPSING:
+func wave(origin: Vector3, damage: int, radius: float, direct: bool):
+	var index = nearest_cell(origin,radius)
+	if index<0:
 		return
+	var full_hit := false
+	if lightweight() and direct:
+		# A shock must reach both the building centre in plan and a support in 3D.
+		if (global_position-origin).slide(Vector3.UP).length()>radius:
+			return
+		var r = profile.width*.39
+		for x in [-r,r]:
+			for z in [-r,r]:
+				if origin.distance_to(global_position+Vector3(x,6,z))<=radius:
+					full_hit = true
+		if not full_hit:
+			return
+	# After shear failure an exposed stump has no upper slab to brace it.
+	# Only shock loading is amplified, never a punch through an existing hole.
+	if dropped and reinforced:
+		damage = roundi(damage*1.70)
+	hit_cell(index,origin,damage,global_position-origin,full_hit)
+
+func crack(index: int, local: Vector3, strength: float):
+	if hp[index]<=0 or cracked[index]>strength:
+		return
+	var p = local
+	cracked[index] = strength
+	cells[index].skin.set_instance_shader_parameter("crack_origin",p)
+	cells[index].skin.set_instance_shader_parameter("crack_amount",strength)
+
+func neighbours(index: int):
+	var list = [index^1,index^2]
+	if index>=4:
+		list.append(index-4)
+	if index+4<hp.size():
+		list.append(index+4)
+	return list
+
+func disable_cell(index: int):
+	var cell = cells[index]
+	cell.body.collision_layer = 0
+	cell.body.collision_mask = 0
+	cell.shape.set_deferred("disabled",true)
+
+func hit_cell(index: int, point: Vector3, damage: int, direction: Vector3, direct := false):
+	if state==State.COLLAPSING or index<0 or index>=hp.size() or hp[index]<=0 or damage<=0:
+		return
+	if direct and lightweight():
+		# A light frame distributes a direct blow down the struck bay and
+		# its closest adjoining bay. Never remove an intact building by fiat.
+		var across := index ^ (1 if absf(direction.z)>=absf(direction.x) else 2)
+		var load_per_bay := maxi(1,roundi(damage*.6))
+		if easy_front and damage>=DemoConfig.PUNCH[0]: load_per_bay=maxi(load_per_bay,profile.hp)
+		hit_cell(index,point,load_per_bay,direction)
+		hit_cell(across,point,load_per_bay,direction)
+		return
+	last_cell = index
+	var k := index/4
+	var local = point-global_position
+	var center = cell_centres[index]
+	var extent = collider_size*.5
+	var contact = local.clamp(center-extent,center+extent)
+	var fall := direction.slide(Vector3.UP).normalized()
+	if fall.is_zero_approx():
+		fall = -center.slide(Vector3.UP).normalized()
+	# Blasts and domino impacts can originate inside the envelope.
+	if maxf(absf(contact.x),absf(contact.z))<profile.width*.5-.001:
+		var axis = fall.abs().max_axis_index()
+		contact[axis] = signf(center[axis])*profile.width*.5
 	if state==State.INTACT:
-		EventBus.effect.emit("glass",global_position+Vector3.UP*profile.height*0.57)
+		state = State.GLASS_BROKEN
+		award(profile.total_usd*15/100)
+	var debit = mini(damage,hp[index])
+	hp[index] -= debit
+	tier_hp[k] -= debit
+	if hp[index]>0:
+		crack(index,contact,.75)
+		var severity: float = 1.-float(hp[index])/(CELL_HP if reinforced else profile.hp)
+		var cut_size: float=profile.width*(.015+.108*severity*severity)
+		carve(contact,cut_size)
+		Rooms.reveal(self,index,contact,cut_size)
+		EventBus.building_burst.emit(global_position+contact,-fall,0.,false)
+		preload("res://scenes/fx/spall.gd").burst(get_parent(),global_position+contact,-fall,profile.width*.064,false)
+		return
+	state = State.FLOORS_DAMAGED
+	var cell = cells[index]
+	disable_cell(index)
+	cell.skin.name = "PiercedFacade"
+	cell.stump.show()
+	carve(contact,profile.width*.305)
+	Rooms.reveal(self,index,contact,profile.width*.305)
+	for other in neighbours(index):
+		if hp[other]>0:
+			cells[other].frame.show()
+			crack(other,contact,.6)
+	refresh_details()
+	EventBus.building_burst.emit(global_position+contact,-fall,profile.width*.31,false)
+	preload("res://scenes/fx/spall.gd").burst(get_parent(),global_position+contact,-fall,profile.width*.18,false)
+	if lightweight():
+		if hp.count(0)>=2:
+			collapse(fall)
+		else:
+			award(profile.total_usd*35/400)
+		return
+	award(CELL_USD)
+	var lost := 0
+	var gap := Vector3.ZERO
+	for j in range(4*k,4*k+4):
+		if hp[j]==0:
+			lost += 1
+			gap += cell_centres[j].slide(Vector3.UP)
+	var above := false
+	for j in range(4*(k+1),hp.size()):
+		if hp[j]>0:
+			above = true
+			break
+	# Opposite corners cancel in plan. Only adjacent losses have a common edge.
+	if lost==4:
+		for i in range(4*k,4*k+4):
+			cells[i].root.hide()
+	if lost>=3:
+		top_cut = mini(top_cut,k)
+	if above and (lost>=3 or (lost==2 and not gap.is_zero_approx())):
+		detach(k,gap.normalized() if not gap.is_zero_approx() else fall)
+	else:
+		update_roof()
+	if remaining()==0:
+		retire(fall)
+
+func refresh_details():
+	for entry in label_nodes:
+		if is_instance_valid(entry.node):
+			entry.node.visible = hp[entry.a]>0 and hp[entry.b]>0
+	for entry in roof_nodes:
+		if is_instance_valid(entry.node):
+			entry.node.visible = hp[entry.index]>0
+
+func update_roof():
+	roof_height = 0.
+	for i in hp.size():
+		if hp[i]>0:
+			roof_height = (i/4+1)*rise
+	anchor.position.y = minf(roof_height,top_cut*rise)
+	anchor.visible = anchor.position.y>=DemoConfig.ROPE.min_y
+	height_changed.emit(roof_height)
+
+func retire(fall: Vector3):
 	state = State.COLLAPSING
-	award(profile.total_usd-scored_usd)
-	fall = direction.slide(Vector3.UP).normalized()
+	remove_from_group("buildings")
+	height_changed.emit(0.)
+	if not dropped:
+		EventBus.collapsed.emit(global_position,fall)
+		EventBus.tower_collapsed.emit(global_position)
+	queue_free()
+
+# The ownership and score transfer is synchronous. Scene-tree work is deferred.
+func detach(k: int, fall: Vector3):
+	var first := (k+1)*4
+	var stop := hp.size()
+	while stop>first and hp[stop-1]<0:
+		stop -= 1
+	var live := []
+	var visuals := []
+	for i in range(first,stop):
+		if hp[i]>0:
+			live.append(i)
+			tier_hp[i/4] -= hp[i]
+			disable_cell(i)
+			if i/4==k+1:
+				cells[i].frame.show()
+		if hp[i]>=0:
+			visuals.append(cells[i].root)
+		hp[i] = -1
+	if k>=0:
+		for i in range(k*4,k*4+4):
+			if hp[i]>0:
+				cells[i].frame.show()
+			for mesh in [cells[i].skin,cells[i].frame,cells[i].stump]:
+				mesh.set_instance_shader_parameter("tear_plane",Vector2((k+1)*rise,-1.))
+		top_cut = mini(k,top_cut)
+		award(live.size()*CELL_USD)
+	else:
+		state = State.COLLAPSING
+		remove_from_group("buildings")
+		award(profile.total_usd-scored_usd)
+	for entry in roof_nodes:
+		if entry.index>=first:
+			visuals.append(entry.node)
+	roof_nodes.clear()
+	if k<0:
+		for entry in label_nodes:
+			visuals.append(entry.node)
+		label_nodes.clear()
+	update_roof()
+	EventBus.collapsed.emit(global_position,fall)
+	EventBus.building_fell.emit(profile.stories)
+	var drop := not dropped
+	dropped = true
+	spawn_upper.call_deferred(first/4,ceili(stop/4.),live,visuals,fall,drop)
+
+func spawn_upper(first,stop,live,visuals,fall,drop):
+	var body := Upper.new()
+	get_parent().add_child(body)
+	body.setup(self,first,stop,live,visuals,fall,drop)
+	if first==0 or remaining()==0:
+		queue_free()
+
+func collapse(direction: Vector3):
+	if state==State.COLLAPSING:
+		return
+	var fall := direction.slide(Vector3.UP).normalized()
 	if fall.is_zero_approx():
 		fall = Vector3.FORWARD
-	remove_from_group("buildings")
-	frontage.collision_layer = 0
-	shell.hide()
-	for part in pillars+floors:
-		part.hide()
-		part.collision_layer = 0
-		part.collision_mask = 0
-	envelope.look_at(global_position+fall)
-	envelope.monitoring = true
-	for c in chunks:
-		c.show()
-		c.collision_layer = 8
-		c.collision_mask = 15
-		c.continuous_cd = true
-		c.freeze = false
-		var t = c.position.y/profile.height
-		c.linear_velocity = fall*(4+36*t)+Vector3.UP*t*4
-		c.angular_velocity = Vector3.UP.cross(fall)*(0.4+t)
-	set_physics_process(true)
-	EventBus.collapsed.emit(global_position,fall)
-	EventBus.effect.emit("dust",global_position)
-	if profile.pillars==6:
-		EventBus.tower_collapsed.emit(global_position)
-
-func _physics_process(delta):
-	var previous = elapsed
-	elapsed += delta
-	if previous < DemoConfig.CHAIN_DELAY and elapsed >= DemoConfig.CHAIN_DELAY:
-		for part in envelope.get_overlapping_bodies():
-			var other = part.get_parent()
-			if other.is_in_group("buildings") and part in other.pillars:
-				if other.protected_floors():
-					other.shatter()
-					other.absorb(DemoConfig.DOMINO)
-				else:
-					other.hit_pillar(other.pillars.find(part),DemoConfig.DOMINO,fall)
-		envelope.monitoring = false
-	if elapsed >= DemoConfig.SETTLE:
-		state = State.RUIN
-		var mound = preload("res://scenes/buildings/ruin_mound.tscn").instantiate()
-		get_parent().add_child(mound)
-		var limit = DemoConfig.RUIN_LIMIT
-		mound.global_position = global_position.clamp(Vector3(-limit,0,-limit),Vector3(limit,0,limit))
-		MeshFactory.solid(mound,Vector3(profile.width,3,profile.width),Vector3.UP*1.5)
-		var rubble = MeshFactory.asset(mound,"buildings/ruin_mound")
-		if rubble:
-			rubble.scale = Vector3.ONE*profile.width/30
-		else:
-			for i in 6:
-				var slab = MeshFactory.box(mound,Vector3(profile.width*0.74,2.5,profile.width*0.63),Vector3.UP*(1+i),Color("566679").lightened(i*0.055))
-				slab.rotation = Vector3(0.06*i,i*1.7,-0.12)
-		if profile==preload("res://data/buildings/shop.tres"):
-			EventBus.shop_ruined.emit(mound.global_position)
-		queue_free()
+	detach(-1,fall)

@@ -1,0 +1,5 @@
+[gd_scene format=3]
+[ext_resource type="Script" path="res://scenes/props/fuel_facility.gd" id="facility"]
+[node name="Station" type="StaticBody3D"]
+script = ExtResource("facility")
+refinery = false

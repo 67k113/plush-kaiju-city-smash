@@ -88,6 +88,11 @@ func pools():
 		marks.step(Transform3D(Basis.IDENTITY,Vector3(0,0,i)),i%2)
 	check(marks.get_child_count()==30 and marks.cursor==1 and marks.get_child(0).position.z==27,"three toe decal ring wraps")
 	var fx = get_first_node_in_group("effects")
+	var parked = get_nodes_in_group("street").filter(func(node):return node.kind==0)[0]
+	parked.crush()
+	check(parked.crushed and parked.collision_layer==0 and fx.next.grit==1,"street crush feeds the grit pool")
+	parked.crush()
+	check(fx.next.grit==1,"a crushed prop emits once")
 	for kind in ["glass","dust","fire","cotton"]:
 		fx.burst(kind,Vector3.ZERO)
 	for kind in fx.pools:

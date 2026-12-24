@@ -1,0 +1,25 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://data/stages/stage_profile.gd" id="stage"]
+[ext_resource type="PackedScene" path="res://scenes/main/harbor_arena.tscn" id="arena"]
+
+[resource]
+script = ExtResource("stage")
+arena_scene = ExtResource("arena")
+id = 1
+title = "滨海金融港湾与油库"
+spawn = Vector3(-10,0.1,0)
+facing = -1.57079633
+coastal = true
+goal = 150000000
+police_cap = 22000000
+thresholds = PackedInt32Array(0,15,40,70)
+intervals = PackedFloat32Array(0,7.5,7,6.5)
+quotas = PackedVector3Array(0,0,0,4,0,0,4,3,0,4,4,2)
+limit = Vector2(190,150)
+slide = Vector2(172,132)
+pickup = Vector2(172,132)
+standard_seconds = 300
+fast_seconds = 240
+cotton_chance = 0.45
+pity_below = 450

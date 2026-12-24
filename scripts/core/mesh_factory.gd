@@ -1,13 +1,16 @@
 class_name MeshFactory extends RefCounted
 
 static var fallbacks := 0
+static var prefabs := {}
 
 static func asset(parent, id: String):
 	return model(parent,"res://assets/models/"+id+".glb",Callable())
 
 static func model(parent, path: String, placeholder: Callable):
-	if ResourceLoader.exists(path):
-		var instance = load(path).instantiate()
+	if not prefabs.has(path) and ResourceLoader.exists(path):
+		prefabs[path] = load(path)
+	if prefabs.has(path):
+		var instance = prefabs[path].instantiate()
 		parent.add_child(instance)
 		return instance
 	fallbacks += 1

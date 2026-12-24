@@ -25,24 +25,27 @@ func accounting():
 	for path in 2:
 		var b = building(Vector3.ZERO)
 		var before = score.current_usd
+		b.punch(Vector3(8,19,18),120,Vector3.FORWARD)
+		check(b.scored_usd==1860000 and b.hp[3]==200,"first local debit")
 		if path==0:
-			b.punch(Vector3.ZERO,120,Vector3.RIGHT)
-			check(b.scored_usd==1860000,"glass")
-			for i in 4:
-				b.punch(Vector3.ZERO,120,Vector3.RIGHT)
-			check(b.scored_usd==6200000,"floors")
-		for i in 3:
-			b.hit_pillar(i,240,Vector3.RIGHT)
-		b.hit_pillar(4,400,Vector3.RIGHT)
+			b.hit_cell(11,b.position,320,Vector3.RIGHT)
+			check(b.scored_usd==2518750,"one sector")
+		for i in 16:
+			b.hit_cell(i,b.position,320,Vector3.RIGHT)
 		check(b.scored_usd==12400000 and score.current_usd-before==12400000,"TC-01 path %d"%path)
-		b.free()
+		await process_frame
+		for body in get_nodes_in_group("upper_towers"):
+			body.free()
 	var shop = building(Vector3.ZERO,true)
 	var initial = score.current_usd
-	shop.hit_pillar(0,150,Vector3.RIGHT)
-	check(shop.state==shop.State.INTACT,"TC-02 first")
-	shop.hit_pillar(1,150,Vector3.RIGHT)
-	check(shop.state==shop.State.COLLAPSING and shop.scored_usd==3200000 and score.current_usd-initial==3200000,"TC-02 second")
-	shop.free()
+	shop.hit_cell(0,shop.position,150,Vector3.RIGHT)
+	check(shop.remaining()==7,"TC-02 graze")
+	shop.hit_cell(1,shop.position,150,Vector3.RIGHT)
+	check(shop.state==shop.State.COLLAPSING and score.current_usd-initial==3200000,"TC-02 second")
+	await process_frame
+	for body in get_nodes_in_group("upper_towers"):
+		body.free()
+	feedback.reset()
 	return true
 
 func tanker():
@@ -58,8 +61,8 @@ func tanker():
 	check(player.global_position.distance_to(tank.global_position)<5 and tank.explosion.collision_mask&2==0,"TC-04 mask")
 	tank.detonate()
 	tank.detonate()
-	check(player.hp==1000 and b.hp.count(0)==2,"TC-04 damage")
-	check(score.current_usd-before==1500000+1860000,"TC-04 tanker + glass")
+	check(player.hp==1000 and b.hp.count(0)==1,"TC-04 damage")
+	check(score.current_usd-before==1500000+1860000+658750,"TC-04 tanker + glass")
 	player.get_parent().free()
 	b.free()
 	feedback.reset()
@@ -72,24 +75,19 @@ func player_rig(player,rig):
 	return pair
 
 func debris():
-	var edge = building(Vector3(138,0,138))
-	var neighbor = building(Vector3(75,0,138),true)
+	var edge = building(Vector3(100,0,70))
+	var neighbor = building(Vector3(39,0,70),true)
 	await physics_frame
-	for i in 3:
-		edge.hit_pillar(i,260,Vector3.LEFT)
-	check(edge.chunks[0].collision_mask & 2,"debris contacts player")
-	check(edge.chunks.filter(func(c): return not c.freeze).size()==12,"TC-03 active")
-	for i in 15:
-		await physics_frame
-	check(neighbor.state==neighbor.State.COLLAPSING,"domino")
-	for i in 228:
-		await physics_frame
-	check(not is_instance_valid(edge),"TC-03 4.05s")
-	var ruins = get_nodes_in_group("ruins")
-	check(ruins.size()==1 and ruins[0].position==Vector3(122,0,122),"TC-03 clamp")
-	for i in 18:
-		await physics_frame
-	check(field.find_children("*","RigidBody3D",true,false).is_empty(),"cleanup")
+	edge.hit_cell(0,edge.position,320,Vector3.LEFT)
+	edge.hit_cell(2,edge.position,320,Vector3.LEFT)
+	await process_frame
+	var upper = get_first_node_in_group("upper_towers")
+	check(upper!=null and upper.collision_mask==5 and upper.collision_layer==8,"TC-03 compound mask")
+	check(upper.get_child_count()>=3 and edge.remaining()==2,"stump and upper")
+	await create_timer(2.62,false,true).timeout
+	check(not is_instance_valid(neighbor) or neighbor.state==neighbor.State.COLLAPSING,"physical domino")
+	await create_timer(5.,false,true).timeout
+	check(field.find_children("*","RigidBody3D",true,false).is_empty(),"no stranded bodies on timeout")
 	field.free()
 	return true
 
@@ -240,12 +238,11 @@ func stress():
 	root.add_child(game)
 	await physics_frame
 	for b in get_nodes_in_group("buildings"):
-		for i in b.profile.pillars/2:
-			b.hit_pillar(i,400,Vector3.RIGHT)
+		b.collapse(Vector3.RIGHT)
 	check(game.get_node("Score").current_usd==98400000,"16 buildings ledger")
-	await create_timer(4.12,false,true).timeout
+	await create_timer(4.85,false,true).timeout
 	await physics_frame
-	check(get_nodes_in_group("ruins").size()==16 and game.find_children("*","RigidBody3D",true,false).is_empty(),"192 debris cleaned")
+	check(get_nodes_in_group("ruins").is_empty() and game.find_children("*","RigidBody3D",true,false).is_empty(),"16 compound bodies cleared")
 	game.free()
 	return true
 
@@ -259,7 +256,7 @@ func close_camera():
 	rig.rotation.y = PI
 	for i in 10:
 		await physics_frame
-	check(player.collision_mask==45,"player layers")
+	check(player.collision_mask==5,"player layers")
 	check(player.get_node("VisualPivot").visible and rig.get_node("Arm").get_hit_length()>20 and (rig.auto_tilt<0 or rig.extra_yaw!=0),"wall camera")
 	game.free()
 	return true
@@ -375,7 +372,7 @@ func grapple():
 	tap("gadget_rope")
 	for i in 60:
 		await physics_frame
-	check(not p.rope.active and tower.hp.min()==20 and p.position.z> -12,"TC-11 exposed tower impact 220")
+	check(not p.rope.active and tower.hp.min()==100 and p.position.z> -12,"TC-11 exposed tower impact 220")
 	tower.free()
 	p.position = Vector3(37,0.1,3)
 	tower = load("res://scenes/buildings/destructible_building.tscn").instantiate()
@@ -386,7 +383,7 @@ func grapple():
 	tap("gadget_rope")
 	for i in 60:
 		await physics_frame
-	check(not p.rope.active and tower.floor_hp.min()==tower.floor_strength-220 and p.position.z> -12,"TC-11 reinforced impact 220")
+	check(not p.rope.active and tower.tier_hp.min()==1280-220 and p.position.z> -12,"TC-11 reinforced impact 220")
 	game.free()
 	game = new_game()
 	p = game.get_node("Kaiju")
@@ -506,7 +503,7 @@ func reinforcement():
 	for b in get_nodes_in_group("buildings"):
 		if b.profile.pillars==6:
 			towers += 1
-		if b.protected_floors():
+		if b.reinforced:
 			protected_count += 1
 		if b.position==Vector3(104,0,-39):
 			tower = b
@@ -517,13 +514,13 @@ func reinforcement():
 	var hitbox = p.slam
 	var score_node = game.get_node("Score")
 	hitbox.blast(320)
-	check(tower.floor_hp[3]==tower.floor_strength-320 and tower.hp.min()==240,"one shock per building")
-	check(tower.scored_usd==1860000 and score_node.current_usd>=1860000,"first shock glass credit")
-	for i in 15:
-		hitbox.blast(320)
-	check(tower.hp.min()==240 and not tower.protected_floors() and tower.scored_usd==6200000,"no same-wave pass through")
+	check(tower.tier_hp[0]==960 and tower.hp.count(0)==1,"one nearby sector per shock")
+	check(tower.scored_usd==2518750 and score_node.current_usd>=2518750,"first shock and one sector")
 	hitbox.blast(320)
-	check(tower.state==tower.State.COLLAPSING and tower.scored_usd==12400000,"exposed columns and full credit")
+	check(tower.remaining()==2 and tower.scored_usd==11082500,"opposite side remains after shear")
+	hitbox.blast(320)
+	hitbox.blast(320)
+	check(tower.state==tower.State.COLLAPSING and tower.scored_usd==12400000,"stump and full credit")
 	game.free()
 	return true
 
@@ -572,16 +569,18 @@ func one_hit():
 	tap("attack_heavy")
 	await physics_frame
 	await physics_frame
-	check(score_node.current_usd==3200000 and get_nodes_in_group("street").size()==60,"first frame no blast")
-	check(starter.state==starter.State.COLLAPSING and starter.scored_usd==3200000,"RMB starter in one hit")
+	check(score_node.current_usd==0 and is_instance_valid(starter),"windup leaves starter intact")
+	await create_timer(.34,false,true).timeout
+	check(score_node.current_usd==3200000 and get_nodes_in_group("street").size()==60,"sweep contact no blast")
+	check(not is_instance_valid(starter) and get_nodes_in_group("upper_towers").size()==1,"RMB starter in one hit")
 	for b in easy:
-		if b==starter:
+		if not is_instance_valid(b):
 			continue
 		var initial = score_node.current_usd
 		b.punch(b.position,120,Vector3.FORWARD)
-		check(b.state==b.State.COLLAPSING,"single light punch")
+		check(b.state==b.State.GLASS_BROKEN and b.hp.count(b.profile.hp-72)==2 and b.remaining()==8,"direct punch loads two adjacent bays")
 		b.punch(b.position,260,Vector3.FORWARD)
-		check(b.state==b.State.COLLAPSING and score_node.current_usd-initial==b.profile.total_usd,"one punch, single credit")
+		check(b.state==b.State.COLLAPSING and score_node.current_usd-initial==b.profile.total_usd,"two bays, single credit")
 	check(score_node.current_usd==24000000,"light building subtotal")
 	check(game.state==game.State.PLAYING,"still need towers")
 	game.free()
@@ -623,7 +622,7 @@ func long_rope():
 	check(p.rope.active and p.position.z< -58,"rope survives 1s")
 	for i in 65:
 		await physics_frame
-	check(not p.rope.active and tower.hp.min()==20 and p.position.z< -80,"120m rope impact")
+	check(not p.rope.active and tower.hp.min()==100 and p.position.z< -80,"120m rope impact")
 	game.free()
 	return true
 
@@ -687,7 +686,7 @@ func chain():
 	await physics_frame
 	tanks[0].detonate()
 	check(tanks[4].mode==0 and tanks[5].mode==1,"safe drop and held tanker protected")
-	check(game.get_node("Score").current_usd==4500000 and tanks[3].mode==0,"three explosions, one credit each, 44m excluded")
+	check(game.get_node("Score").current_usd==3000000 and tanks[1].mode==tanks[1].Mode.SPENT and tanks[2].mode==0 and tanks[3].mode==0,"only first generation ignites and credits")
 	check(game.get_node("Kaiju").hp==1000,"no chain self damage")
 	await create_timer(0.16,true,false,true).timeout
 	game.free()

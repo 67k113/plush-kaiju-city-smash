@@ -9,7 +9,7 @@ scene = bpy.context.scene
 scene.render.fps = 30
 palette = dict(Plush="f0dac0", Stitch="b79779", Bill="ffd578", Eye="1c151c", Glint="fffdf0",
                Lining="773635", Tongue="f29384", Iron="364052", Rubber="171d26", Steel="94a6b4",
-               Chrome="dce5e9", Navy="273349", Trim="56687a", Glass="335772", Red="c73426",
+               Chrome="dce5e9", Navy="273349", Reflex="e6ff44", Trim="56687a", Glass="335772", Red="c73426",
                Yellow="ffb61a", Blue="269fff", White="edf3ef", Aqua="12b896", Brick="af5537",
                Stone="c4b7a5", DarkGlass="18354d", Sky="659fc4", Light="ffeaba", Strap="837459")
 mats = {}
@@ -48,9 +48,9 @@ def material(k):
         bs.inputs["Base Color"].default_value = (*rgb,1)
         bs.inputs["Metallic"].default_value = {"Steel":.76,"Chrome":.88,"Iron":.63,"Trim":.48,"Navy":.32}.get(k,0)
         bs.inputs["Roughness"].default_value = {"Eye":.13,"Chrome":.22,"Plush":1,"Glass":.15,"Sky":.21,"DarkGlass":.17}.get(k,.53)
-        if k in ("Light","Blue","Glint"):
+        if k in ("Light","Blue","Glint","Reflex"):
             bs.inputs["Emission Color"].default_value = (*rgb,1)
-            bs.inputs["Emission Strength"].default_value = 1
+            bs.inputs["Emission Strength"].default_value = .36 if k=="Reflex" else 1
         if k=="Plush": nap(m,bs)
         mats[k] = m
     return mats[k]
@@ -152,7 +152,30 @@ def part(name,origin=(0,0,0)):
     verts.clear(); faces.clear(); tags.clear()
     return ob
 
+def bake_road_scale(path):
+    # Bake the new footprint into geometry, including all pivots. Every
+    # imported scene and mesh keeps unit scale. +Y forward becomes Godot -Z.
+    targets={"vehicles/"+k:(9,16,9) for k in ("water_cannon_truck","harpoon_winch_truck","sam_missile_truck")}
+    targets["vehicles/fuel_tanker"]=(6,19,7.5)
+    factors={"vehicles/taxi":1.4,"vehicles/sedan":1.4,"street/lamp":1.2,"street/hydrant":1.3}
+    if path not in targets and path not in factors: return
+    meshes=[ob for ob in scene.objects if ob.type=='MESH']
+    assert all(ob.parent is None and ob.scale==V((1,1,1)) for ob in meshes)
+    factor=V((factors.get(path,1),)*3)
+    offset=V((0,0,0))
+    if path in targets:
+        vs=[ob.location+v.co for ob in meshes for v in ob.data.vertices]
+        lo,hi=[V([fn(v[i] for v in vs) for i in range(3)]) for fn in (min,max)]
+        factor=V([dim/(hi[i]-lo[i]) for i,dim in enumerate(targets[path])])
+        offset=V((-(lo.x+hi.x)/2,-(lo.y+hi.y)/2,-lo.z))*factor
+    for ob in meshes:
+        ob.location=ob.location*factor+offset
+        for v in ob.data.vertices:
+            v.co=v.co*factor
+        ob.data.update()
+
 def save(path,rig=False):
+    bake_road_scale(path)
     out=OUT/(path+".glb")
     out.parent.mkdir(exist_ok=True,parents=True)
     assert not verts
@@ -187,16 +210,40 @@ def character():
         ball((s*6.35,11.38,53.3),(1.68,1.12,1.78),"Stitch")
         ball((s*6.35,11.76,53.4),(1.35,1.33,1.48),"Eye",20,12)
         ball((s*6.35-.38,12.98,53.93),(.38,.27,.38),"Glint",10,6)
-    # Two curved lips frame the open mouth.
-    ball((0,15.5,46.3),(6.65,6.9,1.52),"Bill",24,12,(-.34,0,0))
-    ball((0,15.8,47.2),(6.05,6.5,1.15),"Lining",24,10,(-.34,0,0))
-    ball((0,17.3,47.15),(3.8,3.8,.69),"Tongue",18,10,(-.29,0,0))
-    ball((0,13.9,48.3),(6.45,3.72,2.42),"Lining",20,10)
+    # One padded lower lip with a recessed lining. Colour runs flush on
+    # the inner surface and there are no bridging spheres at the corners.
+    rings=[(.002,-1.52,0),(.33,-1.445,0),(.62,-1.19,0),(.86,-.79,0),
+           (.965,-.38,0),(1.,.015,0),(.979,.46,0),(.94,.75,0),
+           (.875,.91,0),(.813,.86,0),(.77,.715,0),(.685,.587,.036),
+           (.54,.53,.081),(.415,.495,.087),(.31,.462,.089),(.002,.431,.089)]
+    seg=40
+    row=[]
+    for j,(scale,z,offset) in enumerate(rings):
+        row.extend((6.65*scale*cos(i*tau/seg),6.9*(scale*sin(i*tau/seg)+offset),z) for i in range(seg))
+    for start,end,mat in [(0,10,"Bill"),(10,13,"Lining"),(13,len(rings)-1,"Tongue")]:
+        band=[]
+        for j in range(end-start):
+            for i in range(seg):
+                a=j*seg+i
+                b=j*seg+(i+1)%seg
+                band.append((a,b,b+seg,a+seg))
+        if start==0:band.append(tuple(reversed(range(seg))))
+        if end==len(rings)-1:band.append(tuple((end-start)*seg+i for i in range(seg)))
+        geom((0,15.5,46.3),row[start*seg:(end+1)*seg],band,mat,(-.34,0,0),True)
+    # A recessed, gently curved throat closes the back of the gape.
+    throat=[]; quads=[]
+    for k in range(4):
+        for i in range(23):
+            x=(i-11)/11
+            throat.append((x*(5.34-.21*k),14.05-1.64*x*x-.12*sin(k*pi/3),46.47+k*.97))
+            if k and i:
+                idx=k*23+i
+                quads.append((idx-1,idx,idx-23,idx-24))
+    geom((0,0,0),throat,quads,"Lining",smooth=True)
     ball((0,14.1,51),(5.8,4.2,3.24),"Bill",24,12)
     ball((0,17.75,50.14),(7.4,7.05,1.96),"Bill",30,14)
     for s in [-1,1]:
         ball((s*2.33,17.14,52.73),(.45,.52,.28),"Lining",10,6)
-        ball((s*6.27,14.1,49.25),(1.54,2.2,.93),"Bill",14,8)
     bind("Head",(0,0,39))
     for s,side in [(-1,"L"),(1,"R")]:
         ball((s*11.35,0,35.4),(5.1,5.1,4.3),"Plush",18,12)
@@ -229,15 +276,21 @@ def character():
     body.modifiers.new("Skin","ARMATURE").object=arm
     arm.animation_data_create()
     ad=arm.animation_data
-    for name,frames in dict(Idle=72,Walk=24,Punch1=16,Punch2=16,Punch3=26,Belly=18,Grab=16,Throw=14,Swing=28,Cheer=24,Sit=28).items():
+    for name,frames in dict(Idle=216,Walk=24,Punch1=16,Punch2=16,Punch3=26,Belly=18,Grab=16,Throw=16,Swing=28,Cheer=24,Sit=28,Flinch=16,Land=14).items():
         action=bpy.data.actions.new(name)
         ad.action=action
         for frame in range(0,frames+1,2):
             t=frame/frames
-            w=sin(t*tau)
+            w=sin(t*tau*(3 if name=="Idle" else 1))
             u=sin(min(1,t*1.7)*pi)
             q=min(t*2,1)
-            angles={"Body":(.018*w,0,0),"Head":(.035*w,.05*w,0),"Tail":(-.08*w,.16*w,0)}
+            lag=t*tau*(3 if name=="Idle" else 1)
+            wobble=sin(lag-.63)
+            # Player-directed gaze is applied in the engine after animation.
+            # Idle breathing translates the root only, with neutral head and shoulders.
+            angles={"Body":(0,0,0),"Head":(0,0,0),"Tail":(-.07*wobble,.19*wobble,0)}
+            if name=="Idle":
+                angles["Tail"]=(-.08*wobble,.19*wobble,0)
             for s,side in [(-1,"L"),(1,"R")]:
                 a=.065*w; b=.03*w
                 if name=="Walk":
@@ -249,7 +302,22 @@ def character():
                     if s==punch or name=="Punch3": a,b=1.72*u,.42*u
                     angles["Body"]=(-.12*u,punch*.33*u,0)
                 if name=="Grab": a,b=1.15*q,.58*q
-                if name=="Throw": a,b=1.15*(1-t)+1.45*sin(pi*t),.55*(1-t)
+                if name=="Walk":
+                    angles["Tail"]=(-.12*sin(2*lag-.7),.37*wobble,-.095*w)
+                elif name in ("Land","Flinch"):
+                    recoil=max(0,(1-t)**2)*cos(2.45*pi*t)
+                    a,b=(1.25*recoil,-.4*recoil) if name=="Land" else (.85*recoil,.45*recoil)
+                    angles["Body"]=(-.31*recoil if name=="Land" else .33*recoil, .13*recoil,0)
+                    angles["Head"]=(-.19*recoil,.14*recoil,-.15*recoil)
+                    angles["Tail"]=(-.41*recoil,.14*wobble,0)
+                elif name=="Swing":
+                    angles["Body"]=(-.16+.08*w,.09*w,0)
+                    angles["Tail"]=(-.38+.16*wobble,-.23*wobble,0)
+                elif name in ("Belly","Throw"):
+                    angles["Tail"]=(-.37*sin(t*pi),.09*wobble,0)
+                if name=="Throw":
+                    a,b=1.16*(1-t)+1.1*sin(pi*t),.55*(1-t)
+                    angles["Body"]=(-.28*sin(pi*t),.24*sin(t*tau),0)
                 if name=="Swing": a,b=2.28+.12*w,.16
                 if name=="Belly": a,b=1.3*q,-.54*q
                 if name=="Cheer": a,b=2.46+.25*w,-.35
@@ -263,7 +331,7 @@ def character():
                 bone.rotation_euler=angles.get(bone.name,(0,0,0))
                 bone.keyframe_insert("rotation_euler",frame=frame)
             root=arm.pose.bones["Body"]
-            root.location.y={"Walk":.85*abs(w),"Sit":-5*q,"Idle":.26*w}.get(name,0)
+            root.location.y={"Walk":.85*abs(w),"Sit":-5*q,"Idle":.26*w,"Land":-1.9*(1-t)**3,"Flinch":-.85*(1-t)**2}.get(name,0)
             root.keyframe_insert("location",frame=frame)
         ad.action=None
         track=ad.nla_tracks.new()
@@ -272,7 +340,17 @@ def character():
         track.mute=True
     for track in ad.nla_tracks: track.mute=False
     save("kaiju/plush_platypus_kaiju",True)
+def city_assets():
+    # Reuse the same metres, materials and glTF exporter for the detail kit.
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name("city_assets.py")),init_globals=globals())
+
+if "--city" in sys.argv:
+    city_assets()
+    sys.exit(0)
 character()
+if "--actor" in sys.argv:
+    sys.exit(0)
 
 
 def building(name,w,h,stories,skin):
@@ -423,10 +501,46 @@ def vehicle(name,kind):
                 box((s*w*.49,-1.55,2.1+.16*j),(.12,5,.08),"Steel")
         for i in range(8):
             box(((i-3.5)*w*.11,cab+1.37,3.6),(.055,.08,1.34),"Iron")
+        # Reflex chevrons wrap the rear doors, outriggers, nose and cab
+        # roof. The roof pattern stays readable from a high chase camera.
+        for side in [-1,1]:
+            for zz in [2.24,3.08]:
+                box((side*1.025,-4.345,zz),(2.26,.084,.43),"Reflex",(0,side*.445,0))
+            for j in range(5):
+                box((side*2.47,-3.62+j*.91,2.99),(.09,.46,1.36),"Reflex",(-.48,0,0))
+            box((side*2.28,2.66,2.45),(.13,2.65,.49),"White")
+            box((side*1.08,4.02,2.44),(2.27,.15,.4),"Reflex",(0,-side*.28,0))
+            box((side*.89,cab+.77,4.51),(1.91,.37,.075),"White",(0,0,-side*.28))
+            box((side*1.94,-1.65,3.78),(.47,5.15,.14),"White")
+            box((side*1.5,-4.54,1.58),(.83,.1,.19),"Light")
+        box((0,cab,4.54),(4.42,1.19,.24),"Rubber")
+        # Protective cages, bar grilles, tow eyes, mirrors and segmented lenses.
+        for s in [-1,1]:
+            for j in range(5):
+                y=-3.72+j*.93
+                box((s*2.472,y,3.64),(.075,.75,.073),"Chrome")
+                box((s*2.49,y,2.27),(.078,.74,.09),"Rubber")
+            for y in [-3.91,-1.88,.52,1.84,3.78]:
+                box((s*2.48,y,1.91),(.1,.21,.125),"Yellow")
+            for z in [1.46,1.68,1.9]:
+                box((s*.68,4.609,z),(1.35,.052,.047),"Steel")
+            for x in [1.46,1.84]:
+                rod((s*x,4.51,1.79),(s*x,4.62,1.79),.23,"Rubber",10)
+                rod((s*x,4.62,1.79),(s*x,4.68,1.79),.164,"Light",10)
+            loop((s*1.29,4.55,1.2),(.16,.14),.045,"Yellow",(pi/2,0,0),9,4)
+            rod((s*2.04,cab+1,3.65),(s*2.55,cab+.91,4.01),.047,"Steel",6)
+            box((s*2.54,cab+.91,3.93),(.29,.18,.54),"Rubber")
+            box((s*2.54,cab+.805,3.93),(.22,.04,.46),"Chrome")
+            for offset in [-1.04,0,1.04]:
+                box((s*1.13+offset,cab,5.059),(.073,1.16,.92),"Trim")
+            box((s*1.13,cab,5.49),(2.18,1.12,.047),"Steel")
+            box((s*1.13,cab,5.52),(1.88,.72,.052),"Red" if s<0 else "Blue")
         part("Armor")
         for s in [-1,1]:
-            pt=(s*1.13,cab,4.62)
-            box(pt,(1.45,.55,.38),"Red" if s<0 else "Blue")
+            pt=(s*1.13,cab,5.06)
+            box(pt,(2.14,1.12,.86),"Red" if s<0 else "Blue")
+            box((s*2.2,cab,5.06),(.065,1.03,.68),"White")
+            box((s*1.13,cab,5.56),(1.85,.72,.12),"Red" if s<0 else "Blue")
             part("BeaconRed" if s<0 else "BeaconBlue",pt)
         for side in [-1,1]:
             for j in range(6):
@@ -521,3 +635,4 @@ for x in range(-18,19,4):
     rod((x,-y,42),(x,y,42),.25,"Blue",5)
 part("AlloyNet")
 save("gadgets/capture_net")
+city_assets()

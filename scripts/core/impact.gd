@@ -18,7 +18,7 @@ func targets():
 	query.collide_with_areas = true
 	return get_world_3d().direct_space_state.intersect_shape(query,512)
 
-func blast(damage: int, ignite_tankers := false):
+func blast(damage: int, ignite_tankers := false, slam := false):
 	var radius: float = get_child(0).shape.radius
 	var touched := {}
 	for hit in targets():
@@ -27,27 +27,20 @@ func blast(damage: int, ignite_tankers := false):
 		if b.is_in_group("buildings"):
 			if touched.has(b):
 				continue
-			var support = part in b.pillars and global_position.distance_to(part.global_position)<=radius
-			if b.lightweight():
-				# A facade overlap alone must not destroy a building across the street.
-				if not support or (b.global_position-global_position).slide(Vector3.UP).length()>radius:
-					continue
-				if damage>=b.profile.hp:
-					touched[b] = true
-					b.collapse(b.global_position-global_position)
-					continue
-			b.shatter()
-			if b.protected_floors():
-				touched[b] = true
-				b.absorb(damage)
-				continue
-			if support:
-				b.hit_pillar(b.pillars.find(part),damage,b.global_position-global_position)
+			touched[b] = true
+			var before = b.scored_usd
+			var strength = b.hp.duplicate() if slam else []
+			b.wave(global_position,damage,radius,true)
+			if slam and (strength!=b.hp or b.scored_usd>before):
+				EventBus.slam_connected.emit()
+		elif part.is_in_group("facilities"):
+			part.damage(damage)
 		elif ignite_tankers and part.is_in_group("tankers"):
 			if global_position.distance_to(part.global_position)<=radius and part.can_ignite():
-				part.detonate()
+				part.detonate(false) # Only a primary detonation can ignite its neighbours.
 		elif part.is_in_group("street"):
 			part.crush()
 		elif part.is_in_group("security") and not touched.has(part):
 			touched[part] = true
-			part.take_damage(damage)
+			if slam and part.director.stage.coastal: part.launch(global_position,damage)
+			else: part.take_damage(damage)

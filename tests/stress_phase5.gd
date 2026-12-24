@@ -23,27 +23,35 @@ func _initialize():
 	var calls = []
 	var stamps = []
 	var active_chunks = 0
+	var peak_slabs = 0
 	var hits = 0
 	var first = Time.get_ticks_usec()
 	var last = first
 	var cars = get_nodes_in_group("security").size()
 	var pixels = root.get_texture().get_size()
 	var start_hp = p.hp
+	var preset=game.quality
+	print("TEST start tier ",preset.tier," AA ",preset.filter_name," scale ",root.scaling_3d_scale," SDFGI ",preset.environment.sdfgi_enabled," adaptive ",preset.auto_tune)
 	print("GPU ",RenderingServer.get_video_adapter_name()," window ",root.size," pixels ",pixels," star ",d.wanted_star," cars ",get_nodes_in_group("security").size())
 	while last-first<5600000:
 		if hits<2 and last-first>=hits*400000:
 			var tower = towers[hits]
-			for i in 3:
-				tower.hit_pillar(i,400,Vector3(-1 if tower.position.x>70 else 1,0,0))
+			var side = 0 if tower.position.x>70 else 1
+			for i in [side,side+2]:
+				tower.hit_cell(i,tower.position,400,Vector3.LEFT)
+			active_chunks += tower.hp.count(-1)
 			hits += 1
-			for chunk in tower.chunks:
-				if not chunk.freeze:
-					active_chunks += 1
 		await process_frame
 		var now = Time.get_ticks_usec()
+		if now-last>33000:
+			print("TEST long frame at ",(last-first)*.001," ms duration ",(now-last)*.001,
+				" ms, slabs ",peak_slabs," faded ",game.get_node("Rig").faded.size(),
+				" pipeline mesh ",Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH),
+				" draw ",Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))
 		times.append((now-last)*0.001)
 		stamps.append(now-first)
 		last = now
+		peak_slabs = maxi(peak_slabs,get_nodes_in_group("falling_slabs").size())
 		physics.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000)
 		calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var duration = (last-first)/1000000.0
@@ -59,8 +67,9 @@ func _initialize():
 	physics.sort()
 	var avg = times.size()/duration
 	var ph = physics.max()
-	print("TEST PV-01 duration %.3f frames %d avg %.2f fps min_1s %d frame_p95 %.2f ms p99 %.2f ms max %.2f ms physics_p95 %.3f ms physics_max %.3f ms peak_calls %d released_chunks %d hp_lost %d"%[duration,times.size(),avg,worst,times[int(times.size()*0.95)],times[int(times.size()*0.99)],times.max(),physics[int(physics.size()*0.95)],ph,calls.max(),active_chunks,start_hp-p.hp])
-	var ok = pixels==Vector2(1920,1080) and cars==8 and active_chunks>=24 and get_nodes_in_group("ruins").size()>=2 and d.wanted_star==3 and p.hp<start_hp and avg>=60 and worst>=60 and ph>0 and ph<6
+	print("TEST end tier ",preset.tier," AA ",preset.filter_name," scale ",root.scaling_3d_scale," SDFGI ",preset.environment.sdfgi_enabled)
+	print("TEST PV-01 duration %.3f frames %d avg %.2f fps min_1s %d frame_p95 %.2f ms p99 %.2f ms max %.2f ms physics_p95 %.3f ms physics_max %.3f ms peak_calls %d detached_cells %d peak_slabs %d hp_lost %d"%[duration,times.size(),avg,worst,times[int(times.size()*0.95)],times[int(times.size()*0.99)],times.max(),physics[int(physics.size()*0.95)],ph,calls.max(),active_chunks,peak_slabs,start_hp-p.hp])
+	var ok = pixels==Vector2(1920,1080) and cars==8 and active_chunks>=24 and peak_slabs>=72 and get_nodes_in_group("falling_slabs").is_empty() and get_nodes_in_group("upper_towers").is_empty() and get_nodes_in_group("ruins").is_empty() and d.wanted_star==3 and p.hp<start_hp and avg>=60 and worst>=60 and ph>0 and ph<6
 	print("PASS PV-01" if ok else "FAIL PV-01")
 	game.free()
 	await create_timer(0.3).timeout

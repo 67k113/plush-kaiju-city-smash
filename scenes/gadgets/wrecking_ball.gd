@@ -94,12 +94,10 @@ func _physics_process(delta):
 func sweep():
 	var center = global_position+Vector3.UP*6
 	for b in get_tree().get_nodes_in_group("buildings"):
-		for i in b.pillars.size():
-			if b.hp[i]>0 and center.distance_to(b.pillars[i].global_position)<=CFG.radius:
-				b.shatter()
-				b.hit_pillar(i,CFG.damage,b.global_position-center)
-				if b.state>=b.State.COLLAPSING:
-					break
+		b.wave(center,CFG.damage,CFG.radius,false)
+	for tank in get_tree().get_nodes_in_group("facilities"):
+		if center.distance_to(tank.position+Vector3.UP*6)<=CFG.radius+tank.radius:
+			tank.damage(CFG.damage)
 	for car in get_tree().get_nodes_in_group("security"):
 		if global_position.distance_to(car.global_position)<=CFG.radius:
 			car.launch(global_position,CFG.damage)

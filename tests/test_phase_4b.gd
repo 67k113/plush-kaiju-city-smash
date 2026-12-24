@@ -70,9 +70,9 @@ func gameplay():
 	check(p.animator.assigned_animation=="Idle","idle")
 	check(p.get_node("Capsule").shape.height==65 and p.get_node("Capsule").shape.radius==10,"capsule unchanged")
 	for b in get_nodes_in_group("buildings"):
-		check(b.shell.has_node("CurtainGlass"),"live facade")
-		check(b.pillars[0].get_child(0).shape.size==Vector3(3,12,3),"pillar dimensions")
-		check(b.chunks.size()==12 and b.chunks[0].has_node("Fracture_00"),"debris contract")
+		check(b.cells[0].skin.visible and not b.cells[0].stump.visible,"live facade")
+		check(b.cells[0].shape.shape.size==b.collider_size,"sector dimensions")
+		check(b.cells.size()==(16 if b.reinforced else 8),"sector contract")
 	check(p.slam.get_child(0).shape.radius==45 and get_first_node_in_group("tankers").explosion.get_child(0).shape.radius==42,"blast radii")
 	p.strike(false)
 	check(p.animator.assigned_animation=="Punch1","attack animation")

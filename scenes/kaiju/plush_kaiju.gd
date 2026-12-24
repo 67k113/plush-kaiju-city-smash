@@ -1,6 +1,24 @@
 extends CharacterBody3D
 
 const GRAVITY = 70.0
+var limit := Vector2(140,140)
+var slide_limit := Vector2(132,132)
+var health_floor := 0.
+var last_damage := ""
+var coastal := false
+var splash_cooldown := 0.
+
+func bounded(p:Vector3) -> Vector3:
+	return Vector3(clampf(p.x,-limit.x,limit.x),p.y,clampf(p.z,-limit.y,limit.y))
+
+func guard_shore(delta):
+	position = bounded(position)
+	if not coastal: return
+	splash_cooldown -= delta
+	if position.x>185. and position.y<1. and splash_cooldown<=0 and velocity.length()>1.:
+		get_parent().get_node("CBD").splash(Vector3(192,0,position.z),false)
+		splash_cooldown = .6
+
 var finished := false
 var wet := 0.0
 var stun := 0.0
@@ -17,7 +35,7 @@ var effective_speed: float:
 var dirt_scorch_amount := 0.0
 var hp: float = 1000.0:
 	set(value):
-		hp = clampf(value,0,DemoConfig.MAX_HP)
+		hp = clampf(value,health_floor,DemoConfig.MAX_HP)
 		dirt_scorch_amount = clampf(1.0-hp/DemoConfig.MAX_HP,0,0.85)
 		if fleece:
 			fleece.set_shader_parameter("dirt_scorch_amount",dirt_scorch_amount)
@@ -25,6 +43,8 @@ var hp: float = 1000.0:
 			for mesh in pivot.get_children():
 				if mesh is MeshInstance3D and mesh.has_meta("clean"):
 					mesh.material_override.albedo_color = mesh.get_meta("clean").darkened(dirt_scorch_amount*0.76)
+var ball_range: MeshInstance3D
+var punch_range: MeshInstance3D
 var ball = preload("res://scenes/gadgets/wrecking_ball.gd").new()
 var rope = preload("res://scenes/gadgets/grapple_rope.gd").new()
 var puff_cooldown := 0.0
@@ -35,7 +55,15 @@ var feet := Impact.new(11)
 var slam := Impact.new(DemoConfig.SLAM.radius)
 var held = null
 var aiming := false
+var hook_down := false
+var hook_time := 0.
+var hook_aim := false
+
+func precision():
+	return aiming or hook_aim
+
 var diving := false
+var launch_height := 0.
 var airtime := 0.0
 var cooldown := 0.0
 var combo := 0
@@ -43,11 +71,19 @@ var chain_time := 0.0
 var stride := 0.0
 var squash := 0.0
 var animator: AnimationPlayer
+var gaze
+var hook_recoil := 0.
 var fleece: ShaderMaterial
 var arms := []
 var legs := []
 var last_punch := -1
-var guide: MeshInstance3D
+const AttackMotion = preload("res://scenes/kaiju/attack_motion.gd")
+var pending_style := -1
+var windup := 0.
+var attack_aim := 0.
+var landed_blow := false
+var sampled_at := {}
+var recovery_after_slam := false
 var repeating := false
 var grab_pending := false
 var release_pending := false
@@ -57,17 +93,28 @@ var release_pending := false
 func _ready():
 	add_child(rope)
 	add_child(ball)
+	ball_range=preload("res://scenes/fx/signal_ring.gd").make(self,DemoConfig.BALL.radius,Color("63efd4"))
+	ball_range.set_process(false)
+	ball_range.hide()
+	punch_range=preload("res://scenes/fx/signal_ring.gd").make(self,fist.get_child(0).shape.radius,Color("ffd975"))
+	punch_range.name="PunchReach"
+	punch_range.set_process(false)
+	punch_range.position.z=-19.
+	punch_range.hide()
 	add_child(fist)
 	add_child(feet)
 	add_child(slam)
-	guide = MeshFactory.box(self,Vector3(0.65,0.12,85),Vector3(0,0.42,-55),Color("ffe357"))
-	guide.hide()
 	fist.position = Vector3(0,17,-19)
 	feet.position.y = 2
+	var contact=preload("res://scenes/fx/ground_contact.gd")
+	contact.attach(self,45.,42.,.49,Vector3(0,.17,1.))
+	for side in [-1,1]:
+		contact.attach(self,19.7,22.8,.86,Vector3(9.4*side,.12,-3.4))
 	var actor = MeshFactory.model(pivot,"res://assets/models/kaiju/plush_platypus_kaiju.glb",build_plush)
 
 	if actor!=pivot:
 		animator = actor.find_children("*","AnimationPlayer",true,false)[0]
+		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 		for clip in ["Walk","Idle","Cheer","Swing"]:
 			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		for mesh in actor.find_children("*","MeshInstance3D",true,false):
@@ -87,10 +134,24 @@ func _ready():
 					else:
 						detail.albedo_color = Color("f2d479")
 					mesh.set_surface_override_material(i,detail)
+		gaze=preload("res://scenes/kaiju/view_gaze.gd").new()
+		gaze.name="ViewGaze"
+		gaze.animator=animator
+		actor.find_children("*","Skeleton3D",true,false)[0].add_child(gaze)
+		AttackMotion.install(animator)
 		play_pose("Idle")
 
+# Sample the silhouette synchronously on the gameplay tick. Ordinary
+# transitions still blend. Physics never waits for an animation or render.
+func event_pose(clip: String, sample: float):
+	if not animator: return
+	if clip=="Swing" and sample>0.: hook_recoil=.14
+	animator.play(clip,0.)
+	animator.seek(sample,true)
+	sampled_at[clip]=Engine.get_physics_frames()
+
 func play_pose(clip):
-	if animator and animator.assigned_animation!=clip:
+	if animator and (animator.assigned_animation!=clip or not animator.is_playing()):
 		animator.play(clip,0.085)
 
 func oval(size,pos,tint):
@@ -116,16 +177,28 @@ func build_plush():
 
 func clear_actions():
 	buffer.clear()
+	hook_down=false
+	hook_aim=false
+	hook_time=0.
 	repeating = false
 	grab_pending = false
 	aiming = false
 	release_pending = false
+	if rig and rig.is_node_ready(): rig.sync_sight()
 
 func _input(event):
 	if finished:
 		return
 	if event.is_action_pressed("interact_grab"):
 		grab_pending = true
+	if event.is_action_pressed("gadget_rope") and not active_harpoons and stun<=0:
+		if not rope.active and rope.charges>0:
+			hook_down=true
+			hook_time=0.
+		return
+	if event.is_action_released("gadget_rope") and hook_down:
+		hook_down=false
+		buffer.push("gadget_rope")
 	for action in ActionBuffer.ORDER:
 		if event.is_action_pressed(action):
 			buffer.push(action)
@@ -136,12 +209,15 @@ func _input(event):
 
 func nearest_tanker():
 	var nearest = null
-	var dist = DemoConfig.TANK.reach
+	var best=INF
+	var forward=Vector3.FORWARD.rotated(Vector3.UP,rig.rotation.y+rig.extra_yaw) if rig else -basis.z
 	for tank in get_tree().get_nodes_in_group("tankers"):
-		var d = global_position.distance_to(tank.global_position)
-		if tank.mode == tank.Mode.PARKED and d<=dist:
-			dist = d
-			nearest = tank
+		var offset=tank.global_position-global_position
+		if tank.mode!=tank.Mode.PARKED or offset.length()>DemoConfig.TANK.reach: continue
+		var cost=offset.length()-forward.dot(offset.normalized())*8.
+		if cost<best:
+			best=cost
+			nearest=tank
 	return nearest
 
 # Keep deep penetration recovery horizontal, even during stun or rope travel.
@@ -152,11 +228,11 @@ func resolve_floor_overlap():
 		var local = Vector2(position.x-b.position.x,position.z-b.position.z)
 		if maxf(absf(local.x),absf(local.y))>half_width+radius:
 			continue
+		var roof = b.roof_height
+		if b.nearest_cell(global_position+Vector3.UP*radius,radius)<0:
+			continue
 		var edge = local.clampf(-half_width,half_width)
 		var offset = local-edge
-		if offset.length_squared()>=radius*radius or b.floor_hp[0]<=0:
-			continue
-		var roof = 12.0+(b.profile.height-12.0)*(4-b.floor_hp.count(0))/4
 		var gap = maxf(0,position.y+radius-roof)
 		var reach = sqrt(maxf(0,radius*radius-gap*gap))
 		if offset.length()+0.001>=reach:
@@ -173,6 +249,7 @@ func _physics_process(delta):
 	if finished:
 		return
 	resolve_floor_overlap()
+	hook_recoil=maxf(0.,hook_recoil-delta)
 	wet = maxf(0,wet-delta)
 	shield = maxf(0,shield-delta)
 	stun = maxf(0,stun-delta)
@@ -182,23 +259,50 @@ func _physics_process(delta):
 		if not is_instance_valid(car) or position.distance_to(car.position)>DemoConfig.HARPOON.snap:
 			detach(car)
 	if active_harpoons:
-		hurt(active_harpoons*DemoConfig.HARPOON.dps*delta)
+		hurt(active_harpoons*DemoConfig.HARPOON.dps*delta,"cable")
+	if hook_down:
+		hook_time+=delta
+		if hook_time>=DemoConfig.HOOK_HOLD:
+			hook_aim=true
+			rig.sync_sight()
 	buffer.advance(delta)
+	if hook_aim and not hook_down and not buffer.pending.has("gadget_rope"):
+		hook_aim=false
 	if not HitFeedback.deadline and buffer.pending.has("gadget_rope"):
 		buffer.consume()
-		rope.fire(Vector3.FORWARD.rotated(Vector3.UP,rig.rotation.y+rig.extra_yaw))
+		var forward=Vector3.FORWARD.rotated(Vector3.UP,rig.rotation.y+rig.extra_yaw)
+		if hook_aim:
+			var hit=rig.trace_center()
+			if rope.valid_hit(hit): rope.fire(forward,hit)
+			hook_aim=false
+			rig.sync_sight()
+		else:
+			rope.fire(forward)
+		if rope.active and not rope.sliding: rig.follow_hook()
 	elif not HitFeedback.deadline and buffer.pending.has("gadget_use"):
 		buffer.consume()
 		ball.activate()
 	var swinging = rope.active
 	rope.tick(delta)
 	if swinging:
+		pending_style=-1
 		animate(delta,0)
 		return
 	if stun>0:
+		pending_style=-1
+		animate(delta,0.)
 		velocity = Vector3.DOWN*35
 		move_and_slide()
+		guard_shore(delta)
 		return
+	if pending_style>=0:
+		windup-=delta
+		if windup<=.00001:
+			var style=pending_style
+			pending_style=-1
+			if animator: animator.seek(AttackMotion.CONTACT[style],true)
+			sampled_at["Contact"]=Engine.get_physics_frames()
+			resolve_punch(style)
 	cooldown -= delta
 	chain_time -= delta
 	if chain_time<=0:
@@ -218,10 +322,11 @@ func _physics_process(delta):
 			if held:
 				clear_actions()
 				held.grab($Hands)
-				rig.centering = true
+				rig.centering = false
 		grab_pending = false
 		var action = buffer.consume()
-		if action=="" and repeating and Input.is_action_pressed("attack_primary") and not held and is_on_floor():
+		if hook_aim: action=""
+		elif action=="" and repeating and Input.is_action_pressed("attack_primary") and not held and is_on_floor():
 			action = "attack_primary"
 		match action:
 			"jump":
@@ -234,8 +339,10 @@ func _physics_process(delta):
 					squash = -0.2
 			"attack_primary":
 				if held:
+					rig.centering=false
 					aiming = true
-					rotation.y = rig.rotation.y+rig.extra_yaw
+					rig.sync_sight()
+					rotation.y = rig.rotation.y
 				else:
 					repeating = Input.is_action_pressed("attack_primary")
 					strike(false)
@@ -245,27 +352,40 @@ func _physics_process(delta):
 						strike(true)
 					else:
 						diving = true
+						launch_height = position.y
 						velocity.y = -105
-	if aiming and release_pending:
-		play_pose("Throw")
-		held.release(global_position,-basis.z,true)
+	if aiming and release_pending and not hook_aim:
+		event_pose("Throw",6./30.)
+		var truck=held
+		held.release(global_position,-basis.z,true,rig.rotation.x,rig.trace_center())
 		held = null
 		clear_actions()
+		rig.follow_truck(truck)
 	move_and_slide()
-	position.x = clampf(position.x,-DemoConfig.LIMIT,DemoConfig.LIMIT)
-	position.z = clampf(position.z,-DemoConfig.LIMIT,DemoConfig.LIMIT)
+	guard_shore(delta)
 	if not is_on_floor():
 		airtime += delta
 	else:
 		if diving:
 			diving = false
-			slam.blast(DemoConfig.SLAM.damage)
+			event_pose("Belly",9./30.)
+			recovery_after_slam=true
+			EventBus.effect.emit("dust",global_position+Vector3.UP*.9)
+			AudioManager.cue("slam")
+			HitFeedback.rumble("slam")
+			slam.blast(DemoConfig.dive_damage(launch_height),false,true)
 			HitFeedback.hitstop(DemoConfig.SLAM.stop,DemoConfig.SLAM.trauma)
 			cooldown = maxf(DemoConfig.SLAM_RECOVERY,DemoConfig.SLAM_CYCLE-airtime)
 			last_punch = -1
 			squash = 0.36
+		elif airtime>.16 and pending_style<0 and not held and (not animator or not animator.is_playing() or animator.assigned_animation!="Throw"):
+			event_pose("Land",0.)
+			EventBus.effect.emit("dust",global_position+Vector3.UP*.7)
+			squash=.13
 		airtime = 0.0
 		for hit in feet.targets():
+			if hit.collider.is_in_group("facilities") and not hit.collider.refinery:
+				hit.collider.damage(120)
 			if hit.collider.is_in_group("street"):
 				hit.collider.crush()
 		if dir.length()>0:
@@ -274,21 +394,42 @@ func _physics_process(delta):
 			if int(stride/PI)>before:
 				EventBus.footstep.emit(global_transform,before%2)
 				HitFeedback.trauma = maxf(0.15,HitFeedback.trauma)
-	guide.visible = aiming
+	if aiming and held and not hook_aim: held.predict(-basis.z,rig.rotation.x,rig.trace_center())
 	animate(delta,dir.length())
 
 func strike(sweep):
 	var n = 2 if sweep else combo
-	play_pose("Punch%d"%(n+1))
+	pending_style=3 if sweep else n
+	windup=AttackMotion.CONTACT[pending_style]
+	landed_blow=false
 	last_punch = n
 	cooldown = DemoConfig.SWEEP_RECOVERY if sweep else DemoConfig.PUNCH_RECOVERY[n]
 	chain_time = cooldown+0.65
 	combo = (n+1)%3
-	squash = 0.14
+	attack_aim = smoothstep(-.32,.24,rig.rotation.x if rig else -.43)
+	if animator: AttackMotion.play(animator,pending_style,cooldown,attack_aim,is_on_floor())
+	AudioManager.cue("swish",clampf(.117/windup,.43,1.))
+
+func resolve_punch(style: int):
+	var n=mini(style,2)
+	var sweep=style==3
+	# The overlaps only nominate buildings. Resolve the nearest living sector
+	# from the fist centre instead of using the physics server's hit order.
 	var touched = {}
-	for hit in fist.targets():
+	# Keep the normal low strike. Looking up raises the contact point within
+	# the kaiju's reach, including on a jumping punch.
+	fist.position.y = lerpf(17.,63.,attack_aim)
+	var targets = fist.targets()
+	targets.sort_custom(func(a,b): return a.collider.global_position.distance_squared_to(fist.global_position)<b.collider.global_position.distance_squared_to(fist.global_position))
+	for hit in targets:
+		if hit.collider.is_in_group("facilities"):
+			hit.collider.damage(DemoConfig.PUNCH[n])
+			touched[hit.collider] = true
+			if not sweep: break
+			continue
 		if hit.collider.is_in_group("security"):
-			hit.collider.take_damage(DemoConfig.PUNCH[n])
+			if n==2 and coastal: hit.collider.launch(global_position,DemoConfig.PUNCH[n])
+			else: hit.collider.take_damage(DemoConfig.PUNCH[n])
 			touched[hit.collider] = true
 			continue
 		var b = hit.collider.get_parent()
@@ -298,6 +439,11 @@ func strike(sweep):
 			if not sweep:
 				break
 	if not touched.is_empty():
+		landed_blow=true
+		sampled_at["Strike"]=Engine.get_physics_frames()
+		squash=[.045,.057,.08][n]
+		HitFeedback.punch_kick(style)
+		AudioManager.cue("crush" if n==2 else "punch",1.,style%2)
 		HitFeedback.hitstop(DemoConfig.STOPS[n],DemoConfig.SHAKE[n])
 
 func animate(delta,motion):
@@ -317,13 +463,21 @@ func animate(delta,motion):
 	pivot.position.y = 9 if diving else abs(sin(stride))*motion
 	pivot.rotation.z = cos(stride)*motion*0.05
 	if animator:
+		if stun>0.:
+			return
 		if rope.active:
 			play_pose("Swing")
+		elif hook_recoil>0. and animator.assigned_animation=="Swing":
+			return
 		elif diving:
 			play_pose("Belly")
 		elif held:
 			play_pose("Grab")
-		elif not animator.is_playing() or animator.assigned_animation not in ["Punch1","Punch2","Punch3","Throw"]:
+		elif recovery_after_slam:
+			if not HitFeedback.deadline:
+				recovery_after_slam=false
+				play_pose("Land")
+		elif not animator.is_playing() or animator.assigned_animation not in ["Punch1","Punch2","Punch3","Sweep","Throw","Land","Flinch"]:
 			play_pose("Walk" if motion>0.05 else "Idle")
 		return
 	for i in arms.size():
@@ -343,7 +497,6 @@ func drop_tank():
 		held.release(global_position,-basis.z,false)
 		held = null
 	clear_actions()
-	guide.hide()
 
 func attach(car):
 	if shield>0 or finished or car in harpoons or active_harpoons>=DemoConfig.HARPOON.limit:
@@ -372,9 +525,10 @@ func spray(delta):
 		wet = DemoConfig.WATER.dry
 		hurt(DemoConfig.WATER.dps*delta)
 
-func hurt(amount):
+func hurt(amount,source:="water"):
 	if shield>0 or finished:
 		return
+	last_damage = source
 	hp -= amount
 	if puff_cooldown<=0:
 		puff_cooldown = 0.5
@@ -383,8 +537,9 @@ func hurt(amount):
 func missile_hit():
 	if shield>0 or finished:
 		return
-	hurt(DemoConfig.MISSILE.damage)
+	hurt(DemoConfig.MISSILE.damage,"missile")
 	if immunity<=0:
+		event_pose("Flinch",0.)
 		stun = DemoConfig.MISSILE.stun
 		immunity = DemoConfig.MISSILE.immunity
 		drop_tank()

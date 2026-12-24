@@ -41,12 +41,11 @@ func opening():
 	await create_timer(0.8).timeout
 	await capture("collapse")
 	for b in get_nodes_in_group("buildings"):
-		for i in b.profile.pillars/2:
-			b.hit_pillar(i,400,Vector3.RIGHT)
+		b.collapse(Vector3.RIGHT)
 	await create_timer(1.2).timeout
 	await capture("cheer")
-	await create_timer(3.0).timeout
-	check(get_nodes_in_group("ruins").size()==16,"rendered cleanup")
+	await create_timer(3.8).timeout
+	check(get_nodes_in_group("ruins").is_empty() and get_nodes_in_group("upper_towers").is_empty(),"rendered cleanup")
 	await capture("settled")
 	check(game.state==game.State.STAGE_CLEARED and game.get_node("HUD/Result").visible,"rendered victory")
 	for i in 3:
@@ -86,7 +85,7 @@ func opening():
 	await create_timer(0.65).timeout
 	await capture("patrol")
 	check(game.get_node("HUD").warning.visible and not game.get_node("HUD").warning.text.is_empty(),"PV-06 missile lock")
-	check(game.get_node("HUD").marker.visible,"PV-06 roof marker")
+	check(not game.get_node("HUD").marker.visible,"no passive reticle")
 	check(player.active_harpoons>0,"anchor attached")
 	var key = InputEventKey.new()
 	key.physical_keycode = KEY_Q

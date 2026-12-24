@@ -1,0 +1,57 @@
+[test_ui_stack]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4050 Laptop GPU
+TEST Title start
+TEST StageSelect Stage0
+TEST Settings @Button@275
+TEST Controls @Button@317
+TEST Pause settings @Button@1828
+TEST Pause guide @Button@1870
+TEST Victory @Button@1817
+TEST Captured Retry
+TEST Cleared stages Stage1
+PASS 61 checks
+
+[test_tutorial_flow]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+TEST cable escape step 5 cables 0 items [(-9.0, 0.0, -9.0)]
+PASS 22 checks
+
+[test_stage1_harbor]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+TEST harbor USD 198000000
+TEST harbor retry 508 ms
+TEST wave 22499999 count 0
+TEST wave 22500000 count 4
+TEST wave 60000000 count 7
+TEST wave 105000000 count 10
+TEST wave 127500000 count 12
+TEST refinery count 3 explosion USD 19500000 frames 35, ms 428
+TEST simultaneous slam, ignition ticks [14, 22, 29]
+TEST bowling USD 21000000 refineries 3
+PASS 43 checks
+
+[test_district_layout]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+TEST free_demo buildings 16 including retry
+TEST stage_00_tutorial buildings 16 including retry
+TEST stage_01_harbor buildings 20 including retry
+PASS 172 checks
+
+[test_session_recovery]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+TEST Title start
+PASS 24 checks
+
+[test_demo_rules]
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+TEST first collapse 1.737s
+TEST after shot <null> tankers 7 score 5700000
+TEST jump 42.0002670288086m
+TEST cotton 900 399/1000
+TEST cotton 350 854/1000
+TEST restart 482ms
+TEST restart 385ms
+TEST restart 395ms
+PASS 173 checks
+

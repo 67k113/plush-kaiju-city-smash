@@ -18,6 +18,25 @@ func _init():
 			if pos.length()<190 and pos.length()>151:
 				spawns.append(pos)
 
+func harbor():
+	graph.clear()
+	perimeter.clear()
+	spawns.clear()
+	for z in [-80,0,80]: spawns.append(Vector3(-225,0,z))
+	for z in [-182,182]:
+		for x in [-10,105]: spawns.append(Vector3(x,0,z))
+	# No east ring. The two longitudinal port roads connect along the quay.
+	var xs = [-225,-188,-122,-10,62,105,185]
+	var zs = [-182,-151,-80,0,80,151,182]
+	for j in zs.size():
+		for i in xs.size():
+			var p = Vector3(xs[i],0,zs[j])
+			var id = j*xs.size()+i
+			graph.add_point(id,p)
+			if i>0 and not (i==6 and abs(zs[j])==80): graph.connect_points(id-1,id)
+			if j>0: graph.connect_points(id-xs.size(),id)
+			if abs(zs[j])==151 or xs[i]==-188: perimeter.append(p)
+
 func turn_at(origin,target):
 	var path = graph.get_point_path(graph.get_closest_point(origin),graph.get_closest_point(target))
 	if path.size()<2:

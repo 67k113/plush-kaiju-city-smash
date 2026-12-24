@@ -4,7 +4,7 @@ func _initialize():
 	run(["scene", "bindings"])
 
 func scene():
-	var game = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	var game = load("res://scenes/main/game_root.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
 	var cameras = game.find_children("*","Camera3D",true,false)

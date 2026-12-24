@@ -13,14 +13,15 @@ func city():
 	var env = game.get_node("World").environment
 	var sun = game.get_node("Sun")
 	var probe = game.get_node("CityReflection")
-	check(env.sky.sky_material is ProceduralSkyMaterial and env.fog_enabled and not env.sdfgi_enabled,"golden hour")
+	check(env.sky.sky_material is PanoramaSkyMaterial and env.sky.sky_material.panorama!=null and env.fog_enabled and env.fog_height_density>0 and env.ssao_enabled and not env.sdfgi_enabled,"HDRI, contact occlusion and height fog")
+	check(get_nodes_in_group("reflection_grid").size()==9 and get_nodes_in_group("reflection_grid").all(func(probe):return probe.update_mode==ReflectionProbe.UPDATE_ONCE and probe.cull_mask==2),"3x3 static probes")
 	check(sun.directional_shadow_mode==DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS and sun.directional_shadow_max_distance==380,"PSSM")
 	check(probe.update_mode==ReflectionProbe.UPDATE_ONCE and probe.cull_mask==2,"static skyline probe")
 	for b in get_nodes_in_group("buildings"):
-		var shell = b.shell.get_node("CurtainGlass")
+		var shell = b.cells[0].skin
 		var found = false
 		for i in shell.mesh.get_surface_count():
-			var mat = shell.get_surface_override_material(i)
+			var mat = shell.material_override
 			if mat is ShaderMaterial and mat.shader==load("res://shaders/glass_facade.gdshader"):
 				found = true
 		check(found,"window shader "+str(b.position))
@@ -48,8 +49,8 @@ func city():
 	cam.global_position = Vector3(37,38,-66)
 	cam.h_offset = 0
 	rig.clear_sightline()
-	var facade = blocker.shell.get_node("CurtainGlass")
-	check(facade.transparency>0.85 and blocker.pillars[0].visible and blocker.floors[0].collision_layer==4,"PV-06 foreground faded without physics change")
+	var facade = blocker.cells[0].skin
+	check(facade.transparency>0.85 and blocker.cells[0].body.visible and blocker.cells[0].body.collision_layer==4,"PV-06 foreground faded without physics change")
 	cam.global_transform = actual
 	rig._process(0)
 	check(facade.layers==1 and facade.transparency<0.91,"PV-06 foreground restored")
